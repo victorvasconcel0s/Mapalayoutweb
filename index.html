@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prancha Cartográfica — Mapa de Localização Municipal (IBGE)</title>
+<style>
+/* =====================================================================
+   INTERFACE — paleta neutra, sans-serif para UI, serifada só na prancha
+   ===================================================================== */
+:root{
+  --texto:#2C2C2B;
+  --texto-2:#7D7A75;
+  --superficie:#F9F8F7;
+  --superficie-2:#F0EFED;
+  --borda:#E6E5E3;
+  --acento:#2783DE;
+  --acento-suave:#E5F2FC;
+  --erro:#E56458;
+  --erro-suave:#FCE9E7;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color:var(--texto);
+  background:var(--superficie-2);
+  font-size:16px;line-height:1.5;
+}
+#app{display:flex;min-height:100vh}
+
+/* ---------- Painel lateral de controles ---------- */
+.sidebar{
+  width:330px;flex:0 0 330px;
+  background:#fff;border-right:1px solid var(--borda);
+  padding:24px 24px 16px;
+  display:flex;flex-direction:column;gap:16px;
+  overflow-y:auto;
+}
+.brand{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--borda)}
+.brand-badge{
+  width:40px;height:40px;border-radius:8px;flex:0 0 40px;
+  background:var(--acento-suave);color:var(--acento);
+  display:flex;align-items:center;justify-content:center;
+}
+.brand h1{font-size:16px;font-weight:700;line-height:1.25}
+.brand p{font-size:12.5px;color:var(--texto-2);margin-top:2px}
+
+.field label{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:var(--texto)}
+.field select,.field input[type=text]{
+  width:100%;height:44px;padding:0 12px;
+  border:1px solid var(--borda);border-radius:8px;
+  font:inherit;font-size:14px;color:var(--texto);background:#fff;
+}
+.field select:focus,.field input:focus,.btn:focus,.switch input:focus-visible+.trilho{
+  outline:2px solid var(--acento);outline-offset:2px;
+}
+.field select:disabled{background:var(--superficie);color:var(--texto-2)}
+.linha-cor{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.linha-cor label{margin-bottom:0}
+input[type=color]{
+  width:56px;height:36px;border:1px solid var(--borda);border-radius:8px;
+  padding:2px;background:#fff;cursor:pointer;
+}
+
+/* Interruptores (toggles) */
+.switches{display:flex;flex-direction:column;gap:10px;background:var(--superficie);
+  border:1px solid var(--borda);border-radius:8px;padding:14px}
+.switch{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13.5px;min-height:24px}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.trilho{
+  width:38px;height:22px;border-radius:11px;background:#D6D3CF;position:relative;
+  transition:background .15s ease;flex:0 0 38px;
+}
+.trilho::after{
+  content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;
+  background:#fff;transition:left .15s ease;box-shadow:0 1px 2px rgba(0,0,0,.2);
+}
+.switch input:checked+.trilho{background:var(--acento)}
+.switch input:checked+.trilho::after{left:19px}
+
+.actions{display:flex;flex-direction:column;gap:10px}
+.btn{
+  height:46px;border-radius:8px;border:1px solid var(--borda);
+  background:#fff;color:var(--texto);font:inherit;font-size:14.5px;font-weight:600;
+  cursor:pointer;transition:background .12s ease,border-color .12s ease;
+}
+.btn:hover:not(:disabled){background:var(--superficie)}
+.btn.primario{background:var(--acento);border-color:var(--acento);color:#fff}
+.btn.primario:hover:not(:disabled){background:#1F6FBF}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+.status{font-size:12.5px;color:var(--texto-2);min-height:18px}
+.status.ok{color:#46A171}
+.status.erro{color:var(--erro)}
+.rodape{margin-top:auto;padding-top:14px;border-top:1px solid var(--borda);
+  font-size:11.5px;color:var(--texto-2);line-height:1.45}
+
+/* ---------- Palco / prancha ---------- */
+.palco{flex:1;display:flex;align-items:center;justify-content:center;padding:32px;min-width:0}
+.prancha-wrap{
+  position:relative;width:100%;max-width:1180px;aspect-ratio:1123/794;
+  background:#fff;border:1px solid var(--borda);border-radius:4px;
+  box-shadow:0 1px 2px rgba(0,0,0,.05),0 4px 12px rgba(0,0,0,.04);
+  overflow:hidden;
+}
+#prancha{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+/* Sobreposição: vazio / carregando / erro */
+.overlay{
+  position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px;text-align:center;
+  background:rgba(255,255,255,.94);padding:32px;
+}
+.overlay[hidden]{display:none}
+.overlay .icone{font-size:34px;line-height:1}
+.overlay h2{font-size:17px;font-weight:700}
+.overlay p{font-size:14px;color:var(--texto-2);max-width:420px}
+.overlay.erro{background:rgba(255,255,255,.97)}
+.overlay.erro .caixa-erro{
+  background:var(--erro-suave);border:1px solid #F3C1BC;border-radius:8px;
+  padding:14px 18px;font-size:13.5px;color:#9E3D34;max-width:440px;
+}
+.spinner{
+  width:38px;height:38px;border-radius:50%;
+  border:4px solid var(--superficie-2);border-top-color:var(--acento);
+  animation:girar .8s linear infinite;
+}
+@keyframes girar{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
+
+/* Responsivo: painel acima da prancha em telas estreitas */
+@media (max-width:980px){
+  #app{flex-direction:column}
+  .sidebar{width:100%;flex:none;border-right:none;border-bottom:1px solid var(--borda)}
+  .palco{padding:16px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ================= PAINEL DE CONTROLES ================= -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-badge" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+          <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Prancha Cartográfica</h1>
+        <p>Mapas de localização municipal — padrão acadêmico</p>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="selEstado">Estado (UF)</label>
+      <select id="selEstado" aria-label="Selecionar estado">
+        <option value="">Carregando estados…</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="selMunicipio">Município</label>
+      <select id="selMunicipio" disabled aria-label="Selecionar município">
+        <option value="">Selecione um estado primeiro</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="inpAutor">Autor / Instituição</label>
+      <input type="text" id="inpAutor" placeholder="Ex.: Maria Silva — UFMG" maxlength="80">
+    </div>
+
+    <div class="field linha-cor">
+      <label for="inpCor">Cor de destaque do município</label>
+      <input type="color" id="inpCor" value="#B03A2E" aria-label="Cor de destaque">
+    </div>
+
+    <div class="switches">
+      <label class="switch"><input type="checkbox" id="chkGraticula" checked><span class="trilho" aria-hidden="true"></span>Grade de coordenadas</label>
+      <label class="switch"><input type="checkbox" id="chkVizinhos" checked><span class="trilho" aria-hidden="true"></span>Municípios vizinhos</label>
+      <label class="switch"><input type="checkbox" id="chkInsets" checked><span class="trilho" aria-hidden="true"></span>Mini-mapas de contexto</label>
+    </div>
+
+    <div class="actions">
+      <button class="btn primario" id="btnGerar" disabled>Gerar mapa</button>
+      <button class="btn" id="btnExportar" disabled>Exportar PNG (300 DPI)</button>
+    </div>
+    <p class="status" id="status" role="status"></p>
+
+    <footer class="rodape">
+      Dados: IBGE — API de Malhas Territoriais (v3) e API de Localidades (v1).
+      Sistema de referência: SIRGAS 2000 (EPSG:4674). Prancha em proporção A4 paisagem.
+    </footer>
+  </aside>
+
+  <!-- ================= PRANCHA (A4 PAISAGEM) ================= -->
+  <main class="palco">
+    <div class="prancha-wrap">
+      <svg id="prancha" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1123 794" role="img"
+           aria-label="Prancha cartográfica de localização municipal"></svg>
+
+      <div class="overlay" id="overlay">
+        <div class="icone" aria-hidden="true">🗺️</div>
+        <h2>Nenhum mapa gerado ainda</h2>
+        <p>Selecione um <strong>estado</strong> e um <strong>município</strong> no painel ao lado e clique em <strong>Gerar mapa</strong> para montar a prancha de localização.</p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   PRANCHA CARTOGRÁFICA — GERADOR DE MAPAS DE LOCALIZAÇÃO MUNICIPAL
+   ---------------------------------------------------------------------
+   Fontes de dados (APIs públicas do IBGE, sem chave):
+     • Localidades v1  — listas de estados e municípios (seletores)
+     • Malhas v3       — geometrias GeoJSON (Brasil, estados, municípios)
+   Renderização: SVG puro (projeção equiretangular / Plate Carrée),
+   ideal para exportação estática em alta resolução via <canvas>.
+   Datum de referência das malhas do IBGE: SIRGAS 2000 (EPSG:4674).
+   ===================================================================== */
+
+/* ------------------------------ 1. CONFIGURAÇÃO ---------------------- */
+const FORMATO_GEOJSON = encodeURIComponent('application/vnd.geo+json');
+const IBGE_LOCALIDADES = 'https://servicodados.ibge.gov.br/api/v1/localidades';
+const IBGE_MALHAS = 'https://servicodados.ibge.gov.br/api/v3/malhas';
+const API = {
+  // API de Localidades (v1) — popula os seletores
+  estados: IBGE_LOCALIDADES + '/estados?orderBy=nome',
+  municipios: (uf) => IBGE_LOCALIDADES + '/estados/' + uf + '/municipios?orderBy=nome',
+  // API de Malhas (v3) — geometrias GeoJSON
+  malhaBrasil: IBGE_MALHAS + '/paises/BR?formato=' + FORMATO_GEOJSON + '&qualidade=minima',
+  malhaBrasilUFs: IBGE_MALHAS + '/paises/BR?formato=' + FORMATO_GEOJSON + '&intrarregiao=UF&qualidade=minima',
+  // Qualidade "maxima" (sem generalização): o IBGE simplifica cada malha de forma
+  // independente, então em qualidades menores o limite estadual não coincide com os
+  // polígonos municipais — visível em municípios de borda. Com "maxima" as camadas casam.
+  malhaEstado: (uf) => IBGE_MALHAS + '/estados/' + uf + '?formato=' + FORMATO_GEOJSON + '&qualidade=maxima',
+  malhaMunicipios: (uf) => IBGE_MALHAS + '/estados/' + uf + '?formato=' + FORMATO_GEOJSON + '&intrarregiao=municipio&qualidade=maxima',
+};
+
+// Dimensões da prancha (proporção A4 paisagem: 297 �� 210 mm @ 96 dpi)
+const PRANCHA = { W: 1123, H: 794 };
+// Exportação em ~300 DPI (A4 paisagem: 3508 × 2480 px)
+const EXPORT = { W: 3508, H: 2480 };
+
+const CORES = {
+  texto: '#2C2C2B', texto2: '#55524E', texto3: '#7D7A75',
+  vizinhoFill: '#EFEDEA', vizinhoStroke: '#B9B6B1',
+  contextoFill: '#F0EFED', contextoStroke: '#ADAAA5',
+  limiteEstadual: '#55524E', limiteNacional: '#2C2C2B',
+  graticula: '#C9C6C2', moldura: '#2C2C2B', caixaFundo: '#F9F8F7', borda: '#E6E5E3',
+};
+
+/* ------------------------------ 2. ESTADO GLOBAL --------------------- */
+const app = {
+  ufs: [],            // lista de estados (API v1)
+  municipios: [],     // lista de municípios da UF atual (API v1)
+  dados: null,        // malhas carregadas p/ prancha atual
+  gerado: false,
+};
+
+// Cache simples em memória: URL -> Promise<JSON> (evita rebaixar malhas)
+const cacheRequisicoes = new Map();
+
+/* ------------------------------ 3. ACESSO A DADOS -------------------- */
+/** Busca JSON com cache em memória e tratamento de erros de rede. */
+function buscarJson(url) {
+  if (cacheRequisicoes.has(url)) return cacheRequisicoes.get(url);
+  const promessa = fetch(url, { headers: { Accept: 'application/vnd.geo+json, application/json;q=0.9' } })
+    .then((resposta) => {
+      if (!resposta.ok) throw new Error(`Servidor do IBGE respondeu com HTTP ${resposta.status}.`);
+      return resposta.json();
+    })
+    .catch((erro) => {
+      cacheRequisicoes.delete(url); // não guarda falhas no cache
+      throw erro;
+    });
+  cacheRequisicoes.set(url, promessa);
+  return promessa;
+}
+
+/** Localiza a feição do município na malha municipal (propriedade codarea). */
+function localizarFeicaoMunicipio(malhaMunicipios, idMunicipio) {
+  const id = String(idMunicipio);
+  const feicoes = malhaMunicipios && malhaMunicipios.features ? malhaMunicipios.features : [];
+  return (
+    feicoes.find((f) => String(f.properties && f.properties.codarea) === id) ||
+    feicoes.find((f) => String(f.properties && f.properties.codarea).slice(0, 6) === id.slice(0, 6)) ||
+    null
+  );
+}
+
+/* ------------------------------ 4. GEOMETRIA / PROJEÇÃO -------------- */
+/** Percorre todas as coordenadas [lon,lat] de um GeoJSON qualquer. */
+function percorrerCoordenadas(objeto, fn) {
+  if (!objeto) return;
+  if (objeto.type === 'FeatureCollection') objeto.features.forEach((f) => percorrerCoordenadas(f, fn));
+  else if (objeto.type === 'Feature') percorrerCoordenadas(objeto.geometry, fn);
+  else if (objeto.type === 'GeometryCollection') objeto.geometries.forEach((g) => percorrerCoordenadas(g, fn));
+  else {
+    const profundidade = { Point: 0, MultiPoint: 1, LineString: 1, MultiLineString: 2, Polygon: 2, MultiPolygon: 3 }[objeto.type];
+    if (profundidade === undefined) return;
+    const desce = (arr, n) => (n === 0 ? fn(arr) : arr.forEach((a) => desce(a, n - 1)));
+    desce(objeto.coordinates, profundidade);
+  }
+}
+
+/** Caixa envolvente [minLon, minLat, maxLon, maxLat] de um GeoJSON. */
+function calcularBBox(geo) {
+  const b = [Infinity, Infinity, -Infinity, -Infinity];
+  percorrerCoordenadas(geo, (p) => {
+    if (p[0] < b[0]) b[0] = p[0];
+    if (p[1] < b[1]) b[1] = p[1];
+    if (p[0] > b[2]) b[2] = p[0];
+    if (p[1] > b[3]) b[3] = p[1];
+  });
+  return b;
+}
+
+/**
+ * Cria uma projeção equiretangular (Plate Carrée) ajustada (fit bounds)
+ * a um retângulo absoluto (x, y, w, h) da prancha, com margem relativa.
+ * Retorna proj([lon,lat]) -> [px,py], inv([px,py]) -> [lon,lat] e km/px.
+ */
+function criarProjecao(bbox, x, y, w, h, margem, paraleloPadrao) {
+  const [lon1, lat1, lon2, lat2] = bbox;
+  const lam0 = (lon1 + lon2) / 2;          // longitude central
+  const phi0 = (lat1 + lat2) / 2;          // latitude central de enquadramento
+  // Paralelo padrão: pode ser fixado externamente p/ compartilhar a mesma projeção entre mapas
+  const phiRef = paraleloPadrao !== undefined ? paraleloPadrao : phi0;
+  const k = Math.cos((phiRef * Math.PI) / 180);
+  const dLon = Math.max(lon2 - lon1, 1e-9) * k;
+  const dLat = Math.max(lat2 - lat1, 1e-9);
+  const S = Math.min((w * (1 - 2 * margem)) / dLon, (h * (1 - 2 * margem)) / dLat); // px por grau
+  return {
+    S, k, lam0, phi0,
+    kmPorPx: 111.32 / S, // 1° de latitude ≈ 111,32 km
+    proj: ([lon, lat]) => [x + w / 2 + (lon - lam0) * k * S, y + h / 2 + (phi0 - lat) * S],
+    inv: ([px, py]) => [lam0 + (px - x - w / 2) / (k * S), phi0 - (py - y - h / 2) / S],
+  };
+}
+
+/** Converte geometrias GeoJSON (Polygon/MultiPolygon) em atributo d de <path>. */
+function caminhoSVG(geo, proj) {
+  let d = '';
+  const anel = (pontos) => {
+    for (let i = 0; i < pontos.length; i++) {
+      const [px, py] = proj(pontos[i]);
+      d += (i === 0 ? 'M' : 'L') + px.toFixed(2) + ' ' + py.toFixed(2);
+    }
+    d += 'Z';
+  };
+  const geometria = (g) => {
+    if (!g) return;
+    if (g.type === 'Polygon') g.coordinates.forEach(anel);
+    else if (g.type === 'MultiPolygon') g.coordinates.forEach((poligono) => poligono.forEach(anel));
+    else if (g.type === 'GeometryCollection') g.geometries.forEach(geometria);
+  };
+  if (geo.type === 'FeatureCollection') geo.features.forEach((f) => geometria(f.geometry));
+  else if (geo.type === 'Feature') geometria(geo.geometry);
+  else geometria(geo);
+  return d;
+}
+
+/* ------------------------------ 5. UTILITÁRIOS CARTOGRÁFICOS --------- */
+/** Escolhe um passo "redondo" para a gratícula (graus). */
+function passoGraticula(amplitudeGraus) {
+  const alvo = amplitudeGraus / 4;
+  const passos = [0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 15, 20];
+  return passos.find((p) => p >= alvo) || 30;
+}
+
+/** Formata grau decimal como GG°MM'H (ex.: 43°30'W); inclui segundos quando necessário (ex.: 43°30'36\"W). */
+function formatarGrau(valor, eixo) {
+  const negativo = valor < 0;
+  const totalSegundos = Math.round(Math.abs(valor) * 3600);
+  const graus = Math.floor(totalSegundos / 3600);
+  const minutos = Math.floor((totalSegundos % 3600) / 60);
+  const segundos = totalSegundos % 60;
+  const hemisferio = eixo === 'lon' ? (negativo ? 'W' : 'E') : (negativo ? 'S' : 'N');
+  const base = `${graus}°${String(minutos).padStart(2, '0')}'`;
+  return (segundos ? base + String(segundos).padStart(2, '0') + '"' : base) + hemisferio;
+}
+
+/** Arredonda para um valor "bonito" (1, 2, 2.5, 5 × 10^n). */
+function arredondarBonito(valor) {
+  const potencia = Math.pow(10, Math.floor(Math.log10(valor)));
+  const mantissa = valor / potencia;
+  const nice = mantissa < 1.5 ? 1 : mantissa < 2.25 ? 2 : mantissa < 3.5 ? 2.5 : mantissa < 7.5 ? 5 : 10;
+  return nice * potencia;
+}
+
+/** Escapa texto para uso seguro dentro do SVG. */
+function esc(texto) {
+  return String(texto).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/** Formata número com separador de milhar pt-BR. */
+function formatarMilhar(n) { return Math.round(n).toLocaleString('pt-BR'); }
+
+/* ------------------------------ 6. COMPONENTES DA PRANCHA ------------ */
+const SERIF = "Georgia, 'Times New Roman', serif";
+
+/** Mapa principal: município destacado + vizinhos + gratícula + escala + norte. */
+function svgMapaPrincipal(o) {
+  const { x, y, w, h, cor, mostrarGraticula, mostrarVizinhos, dados } = o;
+  const bboxMun = calcularBBox(dados.feicaoMunicipio);
+  const pr = criarProjecao(bboxMun, x, y, w, h, 0.18);
+  let s = '';
+
+  // Fundo e recorte do quadro
+  s += `<clipPath id="clipPrincipal"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath>`;
+  s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#FDFDFC"/>`;
+  s += `<g clip-path="url(#clipPrincipal)">`;
+
+  // Municípios vizinhos (malha municipal completa da UF, recortada pelo quadro)
+  if (mostrarVizinhos) {
+    s += `<path d="${caminhoSVG(dados.malhaMunicipios, pr.proj)}" fill="${CORES.vizinhoFill}" stroke="${CORES.vizinhoStroke}" stroke-width="0.7"/>`;
+  }
+  // Limite estadual
+  s += `<path d="${caminhoSVG(dados.malhaEstado, pr.proj)}" fill="${mostrarVizinhos ? 'none' : CORES.vizinhoFill}" stroke="${CORES.limiteEstadual}" stroke-width="1.4"/>`;
+  // Município destacado
+  s += `<path d="${caminhoSVG(dados.feicaoMunicipio, pr.proj)}" fill="${cor}" fill-opacity="0.92" stroke="#2C2C2B" stroke-width="1.1"/>`;
+
+  // Gratícula (linhas dentro do quadro)
+  const [lonMin, latMin] = pr.inv([x, y + h]);
+  const [lonMax, latMax] = pr.inv([x + w, y]);
+  const passo = passoGraticula(Math.max(lonMax - lonMin, latMax - latMin));
+  let rotulos = '';
+  if (mostrarGraticula) {
+    s += `<g stroke="${CORES.graticula}" stroke-width="0.6" stroke-dasharray="1 3">`;
+    for (let lon = Math.ceil(lonMin / passo) * passo; lon <= lonMax + 1e-9; lon += passo) {
+      const px = pr.proj([lon, pr.phi0])[0];
+      s += `<line x1="${px.toFixed(2)}" y1="${y}" x2="${px.toFixed(2)}" y2="${y + h}"/>`;
+      rotulos += `<text x="${px.toFixed(2)}" y="${y + h + 14}" text-anchor="middle" font-family="${SERIF}" font-size="9.5" fill="${CORES.texto2}">${formatarGrau(lon, 'lon')}</text>`;
+    }
+    for (let lat = Math.ceil(latMin / passo) * passo; lat <= latMax + 1e-9; lat += passo) {
+      const py = pr.proj([pr.lam0, lat])[1];
+      s += `<line x1="${x}" y1="${py.toFixed(2)}" x2="${x + w}" y2="${py.toFixed(2)}"/>`;
+      rotulos += `<text x="${x - 6}" y="${(py + 3).toFixed(2)}" text-anchor="end" font-family="${SERIF}" font-size="9.5" fill="${CORES.texto2}">${formatarGrau(lat, 'lat')}</text>`;
+    }
+    s += `</g>`;
+  }
+  s += `</g>`; // fim do clip
+
+  // Rótulos da gratícula (fora do quadro) e moldura
+  s += rotulos;
+  s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${CORES.moldura}" stroke-width="1.2"/>`;
+
+  // Rótulo do município no centróide aproximado (com halo branco)
+  const [cxm, cym] = pr.proj([(bboxMun[0] + bboxMun[2]) / 2, (bboxMun[1] + bboxMun[3]) / 2]);
+  s += `<text x="${cxm.toFixed(1)}" y="${cym.toFixed(1)}" text-anchor="middle" font-family="${SERIF}" font-size="12" font-weight="bold" fill="#2C2C2B" stroke="#FFFFFF" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${esc(o.nomeMunicipio)}</text>`;
+
+  // Seta de norte e barra de escala (dentro do quadro)
+  s += svgSetaNorte(x + w - 38, y + 44);
+  s += svgBarraEscala(x + 16, y + h - 54, pr.kmPorPx);
+
+  return { svg: s, kmPorPx: pr.kmPorPx, extensao: { lonMin, latMin, lonMax, latMax } };
+}
+
+/** Seta de norte (estilo clássico, meia face preta / meia branca). */
+function svgSetaNorte(cx, cy) {
+  return `<g>
+    <circle cx="${cx}" cy="${cy}" r="26" fill="#FFFFFF" fill-opacity="0.88" stroke="${CORES.borda}"/>
+    <text x="${cx}" y="${cy - 10}" text-anchor="middle" font-family="${SERIF}" font-size="12" font-weight="bold" fill="${CORES.texto}">N</text>
+    <path d="M ${cx} ${cy - 6} L ${cx + 8} ${cy + 18} L ${cx} ${cy + 11} Z" fill="${CORES.texto}"/>
+    <path d="M ${cx} ${cy - 6} L ${cx - 8} ${cy + 18} L ${cx} ${cy + 11} Z" fill="#FFFFFF" stroke="${CORES.texto}" stroke-width="0.9"/>
+  </g>`;
+}
+
+/** Barra de escala gráfica em km (4 segmentos alternados). */
+function svgBarraEscala(x, y, kmPorPx) {
+  const kmTotal = arredondarBonito(150 * kmPorPx);       // comprimento alvo ≈ 150 px
+  const larguraPx = kmTotal / kmPorPx;
+  const seg = larguraPx / 4;
+  const altura = 7;
+  let s = `<g>
+    <rect x="${x - 10}" y="${y - 20}" width="${larguraPx + 44}" height="34" rx="4" fill="#FFFFFF" fill-opacity="0.88" stroke="${CORES.borda}"/>`;
+  for (let i = 0; i < 4; i++) {
+    s += `<rect x="${(x + i * seg).toFixed(2)}" y="${y}" width="${seg.toFixed(2)}" height="${altura}" fill="${i % 2 === 0 ? CORES.texto : '#FFFFFF'}" stroke="${CORES.texto}" stroke-width="0.8"/>`;
+  }
+  const rotulo = (valor, px) =>
+    `<text x="${px.toFixed(2)}" y="${y - 5}" text-anchor="middle" font-family="${SERIF}" font-size="9.5" fill="${CORES.texto2}">${valor}</text>`;
+  const fmtKm = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+  s += rotulo(0, x) + rotulo(fmtKm(kmTotal / 2), x + larguraPx / 2) + rotulo(fmtKm(kmTotal), x + larguraPx);
+  s += `<text x="${(x + larguraPx + 8).toFixed(2)}" y="${y + altura}" font-family="${SERIF}" font-size="10" fill="${CORES.texto2}">km</text>`;
+  s += `</g>`;
+  return s;
+}
+
+/** Mini-mapa 1: Brasil com o estado destacado. */
+function svgInsetBrasil(o) {
+  const { x, y, w, h, cor, dados, siglaUF } = o;
+  const bbox = calcularBBox(dados.malhaBrasil);
+  const pr = criarProjecao(bbox, x, y, w, h, 0.08);
+  const feicaoUF = (dados.malhaBrasilUFs.features || []).find(
+    (f) => String(f.properties && f.properties.codarea) === String(o.idUF)
+  );
+  let s = `<clipPath id="clipBrasil"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath>`;
+  s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#FDFDFC"/>`;
+  s += `<g clip-path="url(#clipBrasil)">`;
+  s += `<path d="${caminhoSVG(dados.malhaBrasilUFs, pr.proj)}" fill="${CORES.contextoFill}" stroke="${CORES.contextoStroke}" stroke-width="0.5"/>`;
+  if (feicaoUF) s += `<path d="${caminhoSVG(feicaoUF, pr.proj)}" fill="${cor}" fill-opacity="0.92" stroke="#2C2C2B" stroke-width="0.8"/>`;
+  s += `<path d="${caminhoSVG(dados.malhaBrasil, pr.proj)}" fill="none" stroke="${CORES.limiteNacional}" stroke-width="1.1"/>`;
+  s += `</g><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${CORES.moldura}" stroke-width="1"/>`;
+  s += `<text x="${x + w / 2}" y="${y + h + 14}" text-anchor="middle" font-family="${SERIF}" font-size="10" font-style="italic" fill="${CORES.texto2}">Localização de ${esc(siglaUF)} no Brasil</text>`;
+  return s;
+}
+
+/** Mini-mapa 2: estado com o município destacado + extensão do mapa principal. */
+function svgInsetEstado(o) {
+  const { x, y, w, h, cor, dados, nomeUF, extensao } = o;
+  const bbox = calcularBBox(dados.malhaEstado);
+  // Usa o mesmo paralelo padrão do mini-mapa do Brasil, para que país e estado
+  // compartilhem exatamente a mesma projeção (mesma anisotropia lon/lat)
+  const bboxBrasil = calcularBBox(dados.malhaBrasil);
+  const pr = criarProjecao(bbox, x, y, w, h, 0.08, (bboxBrasil[1] + bboxBrasil[3]) / 2);
+  let s = `<clipPath id="clipEstado"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath>`;
+  s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#FDFDFC"/>`;
+  s += `<g clip-path="url(#clipEstado)">`;
+  s += `<path d="${caminhoSVG(dados.malhaMunicipios, pr.proj)}" fill="${CORES.contextoFill}" stroke="${CORES.contextoStroke}" stroke-width="0.25"/>`;
+  s += `<path d="${caminhoSVG(dados.malhaEstado, pr.proj)}" fill="none" stroke="${CORES.limiteEstadual}" stroke-width="1.1"/>`;
+
+  // Município destacado (se muito pequeno, adiciona um marcador circular)
+  const bboxMun = calcularBBox(dados.feicaoMunicipio);
+  const p1 = pr.proj([bboxMun[0], bboxMun[3]]);
+  const p2 = pr.proj([bboxMun[2], bboxMun[1]]);
+  s += `<path d="${caminhoSVG(dados.feicaoMunicipio, pr.proj)}" fill="${cor}" stroke="#2C2C2B" stroke-width="0.6"/>`;
+  if (Math.max(p2[0] - p1[0], p2[1] - p1[1]) < 7) {
+    const [mcx, mcy] = pr.proj([(bboxMun[0] + bboxMun[2]) / 2, (bboxMun[1] + bboxMun[3]) / 2]);
+    s += `<circle cx="${mcx.toFixed(1)}" cy="${mcy.toFixed(1)}" r="6" fill="none" stroke="${cor}" stroke-width="1.6"/>`;
+  }
+  // Retângulo com a extensão do mapa principal
+  if (extensao) {
+    const e1 = pr.proj([extensao.lonMin, extensao.latMax]);
+    const e2 = pr.proj([extensao.lonMax, extensao.latMin]);
+    s += `<rect x="${e1[0].toFixed(1)}" y="${e1[1].toFixed(1)}" width="${(e2[0] - e1[0]).toFixed(1)}" height="${(e2[1] - e1[1]).toFixed(1)}" fill="none" stroke="#2C2C2B" stroke-width="0.9" stroke-dasharray="3 2"/>`;
+  }
+  s += `</g><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${CORES.moldura}" stroke-width="1"/>`;
+  s += `<text x="${x + w / 2}" y="${y + h + 14}" text-anchor="middle" font-family="${SERIF}" font-size="10" font-style="italic" fill="${CORES.texto2}">Localização do município em ${esc(nomeUF)}</text>`;
+  return s;
+}
+
+/** Legenda da prancha. */
+function svgLegenda(o) {
+  const { x, y, w, h, cor, nomeMunicipio, mostrarVizinhos } = o;
+  let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${CORES.caixaFundo}" stroke="${CORES.moldura}" stroke-width="1"/>`;
+  s += `<text x="${x + 14}" y="${y + 20}" font-family="${SERIF}" font-size="11.5" font-weight="bold" letter-spacing="1.5" fill="${CORES.texto}">LEGENDA</text>`;
+  const itens = [
+    { tipo: 'area', fill: cor, stroke: '#2C2C2B', rotulo: `Município de ${nomeMunicipio}` },
+    ...(mostrarVizinhos ? [{ tipo: 'area', fill: CORES.vizinhoFill, stroke: CORES.vizinhoStroke, rotulo: 'Municípios limítrofes' }] : []),
+    { tipo: 'linha', stroke: CORES.limiteEstadual, largura: 1.6, rotulo: 'Limite estadual' },
+    { tipo: 'linha', stroke: CORES.limiteNacional, largura: 2.2, rotulo: 'Limite nacional' },
+  ];
+  let yy = y + 38;
+  for (const item of itens) {
+    if (item.tipo === 'area') {
+      s += `<rect x="${x + 14}" y="${yy - 9}" width="24" height="13" fill="${item.fill}" stroke="${item.stroke}" stroke-width="0.9"/>`;
+    } else {
+      s += `<line x1="${x + 14}" y1="${yy - 2.5}" x2="${x + 38}" y2="${yy - 2.5}" stroke="${item.stroke}" stroke-width="${item.largura}"/>`;
+    }
+    s += `<text x="${x + 46}" y="${yy + 2}" font-family="${SERIF}" font-size="10.5" fill="${CORES.texto2}">${esc(item.rotulo)}</text>`;
+    yy += 17;
+  }
+  return s;
+}
+
+/** Caixa de metadados (SRC, fonte, autoria, data, escala numérica). */
+function svgMetadados(o) {
+  const { x, y, w, h, autor, kmPorPx } = o;
+  // Escala numérica aproximada: cm no papel (96 dpi) -> cm no terreno
+  const denominador = arredondarBonito(kmPorPx * 100000 / (2.54 / 96));
+  const dataHoje = new Date().toLocaleDateString('pt-BR');
+  const linhas = [
+    'Sistema de Referência: SIRGAS 2000 (EPSG:4674)',
+    `Fonte: IBGE — Malhas Territoriais (API v3), ${new Date().getFullYear()}`,
+    `Elaboração: ${autor || '—'}`,
+    `Data: ${dataHoje}  ·  Escala aprox.: 1:${formatarMilhar(denominador)}`,
+  ];
+  let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${CORES.caixaFundo}" stroke="${CORES.moldura}" stroke-width="1"/>`;
+  s += `<text x="${x + 14}" y="${y + 20}" font-family="${SERIF}" font-size="11.5" font-weight="bold" letter-spacing="1.5" fill="${CORES.texto}">INFORMAÇÕES CARTOGRÁFICAS</text>`;
+  linhas.forEach((linha, i) => {
+    s += `<text x="${x + 14}" y="${y + 38 + i * 15}" font-family="${SERIF}" font-size="9.8" fill="${CORES.texto2}">${esc(linha)}</text>`;
+  });
+  return s;
+}
+
+/* ------------------------------ 7. MONTAGEM DA PRANCHA --------------- */
+function renderizarPrancha() {
+  const d = app.dados;
+  if (!d) return;
+
+  const cor = document.getElementById('inpCor').value;
+  const autor = document.getElementById('inpAutor').value.trim();
+  const mostrarGraticula = document.getElementById('chkGraticula').checked;
+  const mostrarVizinhos = document.getElementById('chkVizinhos').checked;
+  const mostrarInsets = document.getElementById('chkInsets').checked;
+
+  const { W, H } = PRANCHA;
+  let s = '';
+
+  // Fundo e moldura dupla (neatline)
+  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="#FFFFFF"/>`;
+  s += `<rect x="14" y="14" width="${W - 28}" height="${H - 28}" fill="none" stroke="${CORES.moldura}" stroke-width="2"/>`;
+  s += `<rect x="19" y="19" width="${W - 38}" height="${H - 38}" fill="none" stroke="${CORES.moldura}" stroke-width="0.6"/>`;
+
+  // Título automático
+  const titulo = `Mapa de Localização do Município de ${d.nomeMunicipio} – ${d.siglaUF}`;
+  s += `<text x="${W / 2}" y="54" text-anchor="middle" font-family="${SERIF}" font-size="23" font-weight="bold" fill="${CORES.texto}">${esc(titulo)}</text>`;
+  s += `<text x="${W / 2}" y="74" text-anchor="middle" font-family="${SERIF}" font-size="10.5" font-style="italic" fill="${CORES.texto3}">${esc(d.nomeUF)} · Brasil</text>`;
+  // Linha divisória alinhada às bordas dos quadros (mapa principal: x=80; coluna direita termina em x=1085)
+  s += `<line x1="80" y1="84" x2="1085" y2="84" stroke="${CORES.vizinhoStroke}" stroke-width="0.8"/>`;
+
+  // Mapa principal (coluna esquerda)
+  const principal = svgMapaPrincipal({
+    x: 80, y: 100, w: 622, h: 616,
+    cor, mostrarGraticula, mostrarVizinhos, dados: d, nomeMunicipio: d.nomeMunicipio,
+  });
+  s += principal.svg;
+
+  // Coluna direita: mini-mapas + legenda + metadados
+  const colX = 722, colW = 363;
+  if (mostrarInsets) {
+    s += svgInsetBrasil({ x: colX, y: 100, w: colW, h: 178, cor, dados: d, siglaUF: d.siglaUF, idUF: d.idUF });
+    s += svgInsetEstado({ x: colX, y: 296, w: colW, h: 178, cor, dados: d, nomeUF: d.nomeUF, extensao: principal.extensao });
+    s += svgLegenda({ x: colX, y: 504, w: colW, h: 104, cor, nomeMunicipio: d.nomeMunicipio, mostrarVizinhos });
+    s += svgMetadados({ x: colX, y: 620, w: colW, h: 96, autor, kmPorPx: principal.kmPorPx });
+  } else {
+    // Sem mini-mapas: legenda e metadados centralizados na coluna
+    s += svgLegenda({ x: colX, y: 286, w: colW, h: 104, cor, nomeMunicipio: d.nomeMunicipio, mostrarVizinhos });
+    s += svgMetadados({ x: colX, y: 402, w: colW, h: 96, autor, kmPorPx: principal.kmPorPx });
+  }
+
+  document.getElementById('prancha').innerHTML = s;
+}
+
+/* ------------------------------ 8. FLUXO PRINCIPAL ------------------- */
+const elOverlay = document.getElementById('overlay');
+const elStatus = document.getElementById('status');
+
+function mostrarCarregando(mensagem) {
+  elOverlay.className = 'overlay';
+  elOverlay.innerHTML = `<div class="spinner" role="progressbar" aria-label="Carregando"></div>
+    <h2>Gerando a prancha…</h2><p>${esc(mensagem)}</p>`;
+  elOverlay.hidden = false;
+}
+
+function mostrarErro(mensagem) {
+  elOverlay.className = 'overlay erro';
+  elOverlay.innerHTML = `<div class="icone" aria-hidden="true">⚠️</div>
+    <h2>Não foi possível carregar os dados</h2>
+    <div class="caixa-erro">${esc(mensagem)}</div>
+    <p>Verifique sua conexão com a internet e tente novamente. As malhas são baixadas diretamente das APIs públicas do IBGE.</p>
+    <button class="btn primario" style="padding:0 22px" onclick="gerarMapa()">Tentar novamente</button>`;
+  elOverlay.hidden = false;
+}
+
+function ocultarOverlay() { elOverlay.hidden = true; }
+
+function definirStatus(texto, classe) {
+  elStatus.textContent = texto || '';
+  elStatus.className = 'status' + (classe ? ' ' + classe : '');
+}
+
+/** Baixa as malhas necessárias (com cache) e monta a prancha. */
+async function gerarMapa() {
+  const selEstado = document.getElementById('selEstado');
+  const selMunicipio = document.getElementById('selMunicipio');
+  const idUF = selEstado.value;
+  const idMunicipio = selMunicipio.value;
+  if (!idUF || !idMunicipio) return;
+
+  const uf = app.ufs.find((u) => String(u.id) === String(idUF));
+  const municipio = app.municipios.find((m) => String(m.id) === String(idMunicipio));
+  if (!uf || !municipio) return;
+
+  const inicio = performance.now();
+  document.getElementById('btnGerar').disabled = true;
+  mostrarCarregando(`Baixando malhas do IBGE para ${municipio.nome} – ${uf.sigla}. Isso pode levar alguns segundos na primeira vez.`);
+  definirStatus('Baixando malhas do IBGE…');
+
+  try {
+    // Requisições em paralelo (o cache evita repetir downloads)
+    const [malhaBrasil, malhaBrasilUFs, malhaEstado, malhaMunicipios] = await Promise.all([
+      buscarJson(API.malhaBrasil),
+      buscarJson(API.malhaBrasilUFs),
+      buscarJson(API.malhaEstado(idUF)),
+      buscarJson(API.malhaMunicipios(idUF)),
+    ]);
+
+    const feicaoMunicipio = localizarFeicaoMunicipio(malhaMunicipios, idMunicipio);
+    if (!feicaoMunicipio) {
+      throw new Error(`A malha do município "${municipio.nome}" (código ${idMunicipio}) não foi encontrada na resposta do IBGE.`);
+    }
+
+    app.dados = {
+      malhaBrasil, malhaBrasilUFs, malhaEstado, malhaMunicipios, feicaoMunicipio,
+      idUF, siglaUF: uf.sigla, nomeUF: uf.nome, nomeMunicipio: municipio.nome,
+    };
+    app.gerado = true;
+
+    renderizarPrancha();
+    ocultarOverlay();
+    document.getElementById('btnExportar').disabled = false;
+    const segundos = ((performance.now() - inicio) / 1000).toFixed(1);
+    definirStatus(`Prancha gerada em ${segundos} s.`, 'ok');
+  } catch (erro) {
+    console.warn('Falha ao gerar o mapa:', erro);
+    mostrarErro(erro && erro.message ? erro.message : 'Erro de rede desconhecido.');
+    definirStatus('Falha ao baixar dados do IBGE.', 'erro');
+  } finally {
+    document.getElementById('btnGerar').disabled = false;
+  }
+}
+
+/* ------------------------------ 9. EXPORTAÇÃO PNG -------------------- */
+/**
+ * Exporta a prancha em PNG de alta resolução (3508 × 2480 px ≈ A4 a 300 DPI).
+ * O SVG é serializado, carregado como imagem e desenhado em um <canvas>.
+ */
+async function exportarPNG() {
+  if (!app.gerado) return;
+  const btn = document.getElementById('btnExportar');
+  btn.disabled = true;
+  definirStatus('Preparando PNG em alta resolução…');
+  try {
+    const original = document.getElementById('prancha');
+    const clone = original.cloneNode(true);
+    clone.setAttribute('width', PRANCHA.W);
+    clone.setAttribute('height', PRANCHA.H);
+    const xml = new XMLSerializer().serializeToString(clone);
+    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+
+    const imagem = new Image();
+    await new Promise((resolver, rejeitar) => {
+      imagem.onload = resolver;
+      imagem.onerror = () => rejeitar(new Error('Falha ao rasterizar o SVG da prancha.'));
+      imagem.src = url;
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = EXPORT.W;
+    canvas.height = EXPORT.H;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, EXPORT.W, EXPORT.H);
+    ctx.drawImage(imagem, 0, 0, EXPORT.W, EXPORT.H);
+    URL.revokeObjectURL(url);
+
+    const nomeArquivo = `mapa_localizacao_${app.dados.nomeMunicipio}_${app.dados.siglaUF}`
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, '_');
+
+    await new Promise((resolver, rejeitar) => {
+      canvas.toBlob((blobPng) => {
+        if (!blobPng) { rejeitar(new Error('Falha ao gerar o PNG.')); return; }
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blobPng);
+        link.download = nomeArquivo + '.png';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+        resolver();
+      }, 'image/png');
+    });
+    definirStatus('PNG exportado em 3508 × 2480 px (≈ 300 DPI, A4 paisagem).', 'ok');
+  } catch (erro) {
+    console.warn('Falha na exportação:', erro);
+    definirStatus('Falha ao exportar o PNG. Tente gerar o mapa novamente.', 'erro');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ------------------------------ 10. EVENTOS E INICIALIZAÇÃO ---------- */
+/** Carrega a lista de estados (27 UFs) e popula o seletor. */
+async function carregarEstados() {
+  const sel = document.getElementById('selEstado');
+  try {
+    app.ufs = await buscarJson(API.estados);
+    sel.innerHTML = '<option value="">Selecione o estado…</option>' +
+      app.ufs.map((u) => `<option value="${u.id}">${esc(u.nome)} (${esc(u.sigla)})</option>`).join('');
+    definirStatus('');
+  } catch (erro) {
+    console.warn('Falha ao carregar estados:', erro);
+    sel.innerHTML = '<option value="">Erro ao carregar estados</option>';
+    definirStatus('Não foi possível carregar a lista de estados do IBGE. Verifique a conexão e recarregue a página.', 'erro');
+  }
+}
+
+/** Carrega os municípios da UF selecionada e popula o seletor. */
+async function carregarMunicipios(idUF) {
+  const sel = document.getElementById('selMunicipio');
+  sel.disabled = true;
+  sel.innerHTML = '<option value="">Carregando municípios…</option>';
+  document.getElementById('btnGerar').disabled = true;
+  try {
+    app.municipios = await buscarJson(API.municipios(idUF));
+    sel.innerHTML = '<option value="">Selecione o município…</option>' +
+      app.municipios.map((m) => `<option value="${m.id}">${esc(m.nome)}</option>`).join('');
+    sel.disabled = false;
+    definirStatus(`${app.municipios.length} municípios carregados.`);
+  } catch (erro) {
+    console.warn('Falha ao carregar municípios:', erro);
+    sel.innerHTML = '<option value="">Erro ao carregar municípios</option>';
+    definirStatus('Não foi possível carregar os municípios. Selecione o estado novamente.', 'erro');
+  }
+}
+
+// --- Ligação de eventos da interface ---
+document.getElementById('selEstado').addEventListener('change', (evento) => {
+  const idUF = evento.target.value;
+  document.getElementById('btnGerar').disabled = true;
+  if (idUF) {
+    carregarMunicipios(idUF);
+  } else {
+    const sel = document.getElementById('selMunicipio');
+    sel.disabled = true;
+    sel.innerHTML = '<option value="">Selecione um estado primeiro</option>';
+  }
+});
+
+document.getElementById('selMunicipio').addEventListener('change', (evento) => {
+  document.getElementById('btnGerar').disabled = !evento.target.value;
+});
+
+document.getElementById('btnGerar').addEventListener('click', gerarMapa);
+document.getElementById('btnExportar').addEventListener('click', exportarPNG);
+
+// Re-renderiza a prancha ao vivo quando opções visuais mudam
+['inpCor', 'chkGraticula', 'chkVizinhos', 'chkInsets'].forEach((id) => {
+  document.getElementById(id).addEventListener('change', () => { if (app.gerado) renderizarPrancha(); });
+});
+let temporizadorAutor = null;
+document.getElementById('inpAutor').addEventListener('input', () => {
+  clearTimeout(temporizadorAutor);
+  temporizadorAutor = setTimeout(() => { if (app.gerado) renderizarPrancha(); }, 250);
+});
+
+// Inicialização
+carregarEstados();
+</script>
+</body>
+</html>
