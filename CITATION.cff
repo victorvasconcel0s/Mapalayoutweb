@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+title: "CartoBrasil Studio: Plataforma Open-Source de Cartografia Acadêmica, Temática e SIG (IBGE / ABNT / SIRGAS 2000)"
+message: "Se este software auxiliou sua pesquisa, artigo, TCC, dissertação, tese ou projeto técnico, por favor cite este repositório."
+type: software
+authors:
+  - name: "CartoBrasil Studio Contributors"
+version: 3.3.1
+date-released: 2026-12-02
+license: MIT
+keywords:
+  - cartography
+  - gis
+  - ibge
+  - sirgas-2000
+  - utm
+  - albers
+  - polyconic
+  - choropleth
+  - brazil
+  - academic-maps
+  - abnt
+  - geojson
+  - svg
+  - plugins

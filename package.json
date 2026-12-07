@@ -1,0 +1,28 @@
+{
+  "name": "cartobrasil-studio",
+  "version": "3.3.1",
+  "description": "Plataforma open-source zero-build de cartografia acadêmica, temática e SIG para o Brasil (IBGE, ABNT, SIRGAS 2000).",
+  "license": "MIT",
+  "private": false,
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "serve": "python3 -m http.server 8080",
+    "verify:scenarios": "node tools/generate-visual-scenarios.js",
+    "verify:fernando": "node tools/generate-fernando-tests.js",
+    "verify:200": "node tools/generate-200-mapas.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "cartography",
+    "gis",
+    "brazil",
+    "ibge",
+    "sirgas-2000",
+    "utm",
+    "svg",
+    "academic-maps",
+    "zero-build"
+  ]
+}

@@ -1,0 +1,72 @@
+/* ==========================================================================
+   CartoBrasil Studio v3 — Tokens de Design (Modo Claro & Modo Escuro)
+   ========================================================================== */
+:root {
+  --font-sans: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  --font-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --font-mono: 'IBM Plex Mono', 'JetBrains Mono', 'Cascadia Mono', 'Consolas', monospace;
+
+  /* Tema Claro (Editorial & Precisão GIS) */
+  --bg-app: #E7EEEA;
+  --bg-stage-dots: #CBD5E1;
+  --bg-panel: #FCFDFB;
+  --bg-elevated: #F3F6F2;
+  --bg-hover: #E8F0EC;
+  --bg-active: rgba(15, 118, 110, 0.10);
+  --border-subtle: #E2E8F0;
+  --border-strong: #CBD5E1;
+
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+
+  --accent: #0F766E;
+  --accent-hover: #115E59;
+  --accent-soft: rgba(15, 118, 110, 0.12);
+  --accent-border: rgba(15, 118, 110, 0.36);
+
+  --success: #059669;
+  --success-soft: rgba(5, 150, 105, 0.12);
+  --warning: #D97706;
+  --warning-soft: rgba(217, 119, 6, 0.12);
+  --danger: #DC2626;
+  --danger-soft: rgba(220, 38, 38, 0.1);
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.1);
+  --shadow-sheet: 0 24px 64px rgba(24, 45, 42, 0.20), 0 3px 10px rgba(24, 45, 42, 0.10);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+}
+
+[data-ui-theme="dark"] {
+  --bg-app: #080D16;
+  --bg-stage-dots: #1E293B;
+  --bg-panel: #111827;
+  --bg-elevated: #182234;
+  --bg-hover: #1F2C42;
+  --bg-active: rgba(56, 189, 248, 0.14);
+  --border-subtle: #1F2937;
+  --border-strong: #334155;
+
+  --text-primary: #F8FAFC;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+
+  --accent: #38BDF8;
+  --accent-hover: #0EA5E9;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-border: rgba(56, 189, 248, 0.42);
+
+  --success: #34D399;
+  --success-soft: rgba(52, 211, 153, 0.14);
+  --warning: #FBBF24;
+  --warning-soft: rgba(251, 191, 36, 0.15);
+  --danger: #F87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.48);
+  --shadow-sheet: 0 20px 55px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.07);
+}

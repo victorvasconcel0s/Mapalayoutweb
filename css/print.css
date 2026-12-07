@@ -1,0 +1,56 @@
+/* ==========================================================================
+   CartoBrasil Studio v3 — Impressão Vetorial Limpa (PDF A4 / A3 sem margens)
+   ========================================================================== */
+@media print {
+  html, body {
+    background: #FFFFFF !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    overflow: hidden !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .sidebar,
+  .workspace-toolbar,
+  .stage-floating-tools,
+  .measure-pill,
+  .drop-zone-overlay,
+  .gis-statusbar,
+  .stage-overlay,
+  .modal-backdrop,
+  .toast {
+    display: none !important;
+  }
+
+  .studio-shell,
+  .workspace,
+  .stage-viewport {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #FFFFFF !important;
+    background-image: none !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    overflow: hidden !important;
+  }
+
+  .sheet-frame {
+    box-shadow: none !important;
+    border: none !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    max-width: 100vw !important;
+    max-height: 100vh !important;
+  }
+
+  #sheetSvg {
+    width: 100% !important;
+    height: 100% !important;
+  }
+}

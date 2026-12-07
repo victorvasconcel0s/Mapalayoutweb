@@ -1,850 +1,957 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-ui-theme="light">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Prancha Cartográfica — Mapa de Localização Municipal (IBGE)</title>
-<style>
-/* =====================================================================
-   INTERFACE — paleta neutra, sans-serif para UI, serifada só na prancha
-   ===================================================================== */
-:root{
-  --texto:#2C2C2B;
-  --texto-2:#7D7A75;
-  --superficie:#F9F8F7;
-  --superficie-2:#F0EFED;
-  --borda:#E6E5E3;
-  --acento:#2783DE;
-  --acento-suave:#E5F2FC;
-  --erro:#E56458;
-  --erro-suave:#FCE9E7;
-}
-*{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%}
-body{
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  color:var(--texto);
-  background:var(--superficie-2);
-  font-size:16px;line-height:1.5;
-}
-#app{display:flex;min-height:100vh}
-
-/* ---------- Painel lateral de controles ---------- */
-.sidebar{
-  width:330px;flex:0 0 330px;
-  background:#fff;border-right:1px solid var(--borda);
-  padding:24px 24px 16px;
-  display:flex;flex-direction:column;gap:16px;
-  overflow-y:auto;
-}
-.brand{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--borda)}
-.brand-badge{
-  width:40px;height:40px;border-radius:8px;flex:0 0 40px;
-  background:var(--acento-suave);color:var(--acento);
-  display:flex;align-items:center;justify-content:center;
-}
-.brand h1{font-size:16px;font-weight:700;line-height:1.25}
-.brand p{font-size:12.5px;color:var(--texto-2);margin-top:2px}
-
-.field label{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:var(--texto)}
-.field select,.field input[type=text]{
-  width:100%;height:44px;padding:0 12px;
-  border:1px solid var(--borda);border-radius:8px;
-  font:inherit;font-size:14px;color:var(--texto);background:#fff;
-}
-.field select:focus,.field input:focus,.btn:focus,.switch input:focus-visible+.trilho{
-  outline:2px solid var(--acento);outline-offset:2px;
-}
-.field select:disabled{background:var(--superficie);color:var(--texto-2)}
-.linha-cor{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.linha-cor label{margin-bottom:0}
-input[type=color]{
-  width:56px;height:36px;border:1px solid var(--borda);border-radius:8px;
-  padding:2px;background:#fff;cursor:pointer;
-}
-
-/* Interruptores (toggles) */
-.switches{display:flex;flex-direction:column;gap:10px;background:var(--superficie);
-  border:1px solid var(--borda);border-radius:8px;padding:14px}
-.switch{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13.5px;min-height:24px}
-.switch input{position:absolute;opacity:0;width:1px;height:1px}
-.trilho{
-  width:38px;height:22px;border-radius:11px;background:#D6D3CF;position:relative;
-  transition:background .15s ease;flex:0 0 38px;
-}
-.trilho::after{
-  content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;
-  background:#fff;transition:left .15s ease;box-shadow:0 1px 2px rgba(0,0,0,.2);
-}
-.switch input:checked+.trilho{background:var(--acento)}
-.switch input:checked+.trilho::after{left:19px}
-
-.actions{display:flex;flex-direction:column;gap:10px}
-.btn{
-  height:46px;border-radius:8px;border:1px solid var(--borda);
-  background:#fff;color:var(--texto);font:inherit;font-size:14.5px;font-weight:600;
-  cursor:pointer;transition:background .12s ease,border-color .12s ease;
-}
-.btn:hover:not(:disabled){background:var(--superficie)}
-.btn.primario{background:var(--acento);border-color:var(--acento);color:#fff}
-.btn.primario:hover:not(:disabled){background:#1F6FBF}
-.btn:disabled{opacity:.45;cursor:not-allowed}
-
-.status{font-size:12.5px;color:var(--texto-2);min-height:18px}
-.status.ok{color:#46A171}
-.status.erro{color:var(--erro)}
-.rodape{margin-top:auto;padding-top:14px;border-top:1px solid var(--borda);
-  font-size:11.5px;color:var(--texto-2);line-height:1.45}
-
-/* ---------- Palco / prancha ---------- */
-.palco{flex:1;display:flex;align-items:center;justify-content:center;padding:32px;min-width:0}
-.prancha-wrap{
-  position:relative;width:100%;max-width:1180px;aspect-ratio:1123/794;
-  background:#fff;border:1px solid var(--borda);border-radius:4px;
-  box-shadow:0 1px 2px rgba(0,0,0,.05),0 4px 12px rgba(0,0,0,.04);
-  overflow:hidden;
-}
-#prancha{position:absolute;inset:0;width:100%;height:100%;display:block}
-
-/* Sobreposição: vazio / carregando / erro */
-.overlay{
-  position:absolute;inset:0;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:14px;text-align:center;
-  background:rgba(255,255,255,.94);padding:32px;
-}
-.overlay[hidden]{display:none}
-.overlay .icone{font-size:34px;line-height:1}
-.overlay h2{font-size:17px;font-weight:700}
-.overlay p{font-size:14px;color:var(--texto-2);max-width:420px}
-.overlay.erro{background:rgba(255,255,255,.97)}
-.overlay.erro .caixa-erro{
-  background:var(--erro-suave);border:1px solid #F3C1BC;border-radius:8px;
-  padding:14px 18px;font-size:13.5px;color:#9E3D34;max-width:440px;
-}
-.spinner{
-  width:38px;height:38px;border-radius:50%;
-  border:4px solid var(--superficie-2);border-top-color:var(--acento);
-  animation:girar .8s linear infinite;
-}
-@keyframes girar{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
-
-/* Responsivo: painel acima da prancha em telas estreitas */
-@media (max-width:980px){
-  #app{flex-direction:column}
-  .sidebar{width:100%;flex:none;border-right:none;border-bottom:1px solid var(--borda)}
-  .palco{padding:16px}
-}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CartoBrasil Studio v3 — Plataforma Open-Source de Cartografia Acadêmica, Temática &amp; SIG</title>
+  <meta name="description" content="Plataforma open-source de composição cartográfica acadêmica, temática e SIG no padrão IBGE / ABNT / Periódicos Q1 (SIRGAS 2000, UTM, Albers, Policônica). Coropléticos, GeoJSON/KML/CSV, plugins da comunidade e exportação 300/600 DPI.">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=IBM+Plex+Mono:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/studio.css">
+  <link rel="stylesheet" href="css/print.css">
 </head>
 <body>
-<div id="app">
+  <div class="studio-shell" id="appShell">
+    <!-- ==================== PAINEL LATERAL DE CONTROLE ==================== -->
+    <aside class="sidebar" aria-label="Controles cartográficos">
+      <header class="brand-header">
+        <div class="brand-identity">
+          <img src="assets/favicon.svg" alt="" class="brand-logo" width="34" height="34">
+          <div>
+            <h1 class="brand-title">
+              CartoBrasil <span class="version-pill">Studio v3</span>
+            </h1>
+            <p class="brand-subtitle">SIRGAS 2000 · UTM / Albers / IBGE</p>
+          </div>
+        </div>
+        <div class="brand-actions">
+          <button type="button" class="icon-btn" id="btnUndo" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+              <polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="btnRedo" title="Refazer (Ctrl+Y)" aria-label="Refazer" disabled>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+              <polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="btnSaveProject" title="Salvar projeto (.carto.json) (Ctrl+S)" aria-label="Salvar projeto">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+              <polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="btnLoadProject" title="Abrir projeto (.carto.json)" aria-label="Abrir projeto">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+            </svg>
+          </button>
+          <input type="file" id="inpLoadProjectFile" accept=".json,.carto.json" hidden>
+          <button type="button" class="icon-btn" id="btnToggleUiTheme" title="Alternar tema claro/escuro da interface" aria-label="Alternar tema claro ou escuro">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+          </button>
+        </div>
+      </header>
 
-  <!-- ================= PAINEL DE CONTROLES ================= -->
-  <aside class="sidebar">
-    <div class="brand">
-      <div class="brand-badge" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
-          <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>
-        </svg>
+      <!-- Navegação por 5 Abas -->
+      <nav class="sidebar-tabs" role="tablist" aria-label="Seções de configuração">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="territorio">1. Território</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="estilo">2. Estilo</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="camadas">3. Camadas</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="elementos">4. Elementos</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="plugins">5. Plugins</button>
+      </nav>
+
+      <div class="sidebar-body">
+        <!-- ==================== ABA 1: TERRITÓRIO ==================== -->
+        <section class="tab-panel active" id="tab-territorio" role="tabpanel">
+          <div class="section-card">
+            <div class="section-heading">
+              <span>Busca Nacional Instantânea (5.571 Mun.)</span>
+            </div>
+            <div class="search-box-wrap">
+              <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input
+                type="text"
+                id="inpGlobalSearch"
+                class="search-input"
+                placeholder="Município, UF ou código IBGE…"
+                autocomplete="off"
+                aria-label="Buscar qualquer município brasileiro"
+              >
+              <span class="kbd-hint">Ctrl+K</span>
+              <div class="search-results" id="searchResults" hidden></div>
+            </div>
+
+            <div class="field">
+              <label>Modo de Recorte Territorial</label>
+              <div class="mode-pills" id="selectionModePills" role="group" aria-label="Modo de seleção territorial">
+                <button type="button" class="mode-pill-btn active" data-sel-mode="municipio">Município</button>
+                <button type="button" class="mode-pill-btn" data-sel-mode="imediata">Reg. Imed.</button>
+                <button type="button" class="mode-pill-btn" data-sel-mode="intermediaria">Reg. Inter.</button>
+                <button type="button" class="mode-pill-btn" data-sel-mode="uf">Estado (UF)</button>
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="selUF">Estado (UF)</label>
+                <select id="selUF">
+                  <option value="">Carregando UFs…</option>
+                </select>
+              </div>
+              <div class="field" id="wrapSelMunicipio">
+                <label for="selMunicipio">Município Principal</label>
+                <select id="selMunicipio" disabled>
+                  <option value="">Selecione a UF</option>
+                </select>
+              </div>
+              <div class="field" id="wrapSelRegion" hidden>
+                <label for="selRegion" id="lblSelRegion">Região Geográfica</label>
+                <select id="selRegion" disabled>
+                  <option value="">Selecione a UF</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Área de Estudo Composta (Multi-Município, inclusive Multi-UF!) -->
+          <div class="section-card">
+            <div class="section-heading">
+              <span>Área de Estudo Composta (Multi-UF)</span>
+              <button type="button" class="btn xs" id="btnClearExtraMuns" title="Manter apenas o município principal" hidden>Limpar extras</button>
+            </div>
+            <p class="help-note">
+              Combine municípios da mesma UF ou de <strong>estados diferentes</strong> (ex.: consórcios, bacias hidrográficas, regiões metropolitanas).
+            </p>
+            <div class="study-chips" id="studyChips">
+              <span class="help-note">Nenhum município selecionado ainda.</span>
+            </div>
+            <div class="search-box-wrap">
+              <input
+                type="text"
+                id="inpAddExtraSearch"
+                class="search-input"
+                style="padding-left:10px;padding-right:10px;height:34px;font-size:12.4px"
+                placeholder="+ Buscar e adicionar qualquer município do Brasil…"
+                autocomplete="off"
+                disabled
+              >
+              <div class="search-results" id="extraSearchResults" hidden></div>
+            </div>
+          </div>
+
+          <!-- Painel de Estatísticas Oficiais do Censo 2022 (IBGE) -->
+          <div class="section-card" id="censoStatsCard" hidden>
+            <div class="section-heading">
+              <span>Estatísticas IBGE (Censo 2022)</span>
+              <span class="version-pill" id="censoIbgeCodePill">IBGE —</span>
+            </div>
+            <div class="censo-kpi-grid">
+              <div class="censo-kpi">
+                <span class="censo-kpi-label">Pop. (hab.)</span>
+                <strong class="censo-kpi-val" id="censoValPop">—</strong>
+              </div>
+              <div class="censo-kpi">
+                <span class="censo-kpi-label">Área (km²)</span>
+                <strong class="censo-kpi-val" id="censoValArea">—</strong>
+              </div>
+              <div class="censo-kpi">
+                <span class="censo-kpi-label">Dens. (/km²)</span>
+                <strong class="censo-kpi-val" id="censoValDens">—</strong>
+              </div>
+            </div>
+            <div class="help-note" id="censoHierarchyNote" style="font-size:11px"></div>
+          </div>
+
+          <!-- Exemplos Acadêmicos Prontos -->
+          <div class="section-card">
+            <div class="section-heading">
+              <span>Exemplos Prontos (1 Clique)</span>
+            </div>
+            <div class="preset-grid" id="sidebarPresets"></div>
+          </div>
+        </section>
+
+        <!-- ==================== ABA 2: ESTILO, PROJEÇÃO & PRANCHA ==================== -->
+        <section class="tab-panel" id="tab-estilo" role="tabpanel">
+          <div class="section-card">
+            <div class="section-heading">
+              <span>Projeção Cartográfica &amp; Escala (SIRGAS 2000)</span>
+            </div>
+            <div class="field">
+              <label for="selProjection">Sistema de Projeção (SRC)</label>
+              <select id="selProjection"></select>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="selCoordMode">Grade de Coordenadas</label>
+                <select id="selCoordMode">
+                  <option value="dms">Geográfica (GMS ° ′ ″)</option>
+                  <option value="dd">Geográfica Decimal (°)</option>
+                  <option value="utm">Métrica UTM (m E / m N)</option>
+                  <option value="dual">Dupla (UTM + GMS)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="selFixedScale">Escala Nominal</label>
+                <select id="selFixedScale">
+                  <option value="0">Automática (Ótima)</option>
+                  <option value="25000">1 : 25.000</option>
+                  <option value="50000">1 : 50.000</option>
+                  <option value="100000">1 : 100.000</option>
+                  <option value="250000">1 : 250.000</option>
+                  <option value="500000">1 : 500.000</option>
+                  <option value="1000000">1 : 1.000.000</option>
+                  <option value="2500000">1 : 2.500.000</option>
+                  <option value="5000000">1 : 5.000.000</option>
+                  <option value="10000000">1 : 10.000.000</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="selCoordSides">Rótulos da Grade</label>
+                <select id="selCoordSides">
+                  <option value="all">4 bordas (Completa)</option>
+                  <option value="bottom-left">Inferior + Esquerda</option>
+                  <option value="top-right">Superior + Direita</option>
+                  <option value="none">Sem rótulos (só linhas)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rngMapMargin">Respiro do Enquadramento (<span id="lblMapMarginVal">18%</span>)</label>
+                <input type="range" id="rngMapMargin" min="0.04" max="0.38" step="0.01" value="0.18" style="height:36px;accent-color:var(--accent)">
+              </div>
+            </div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-heading">
+              <span>Estilo Cartográfico</span>
+              <div style="display:flex;gap:4px">
+                <button type="button" class="btn xs" id="btnImportThemeJson" title="Importar tema da comunidade (.json)">+ Tema JSON</button>
+                <button type="button" class="btn xs" id="btnExportThemeJson" title="Exportar tema atual como JSON para PR">Exportar JSON</button>
+                <input type="file" id="inpThemeJsonFile" accept=".json" hidden>
+              </div>
+            </div>
+            <div class="theme-grid" id="themeGrid"></div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-heading">
+              <span>Formato da Prancha &amp; Idioma</span>
+            </div>
+            <div class="field">
+              <label for="selLayout">Layout de Composição</label>
+              <select id="selLayout"></select>
+            </div>
+            <div class="field">
+              <label for="selFontPairing">Tipografia da Prancha (Fontes Cartográficas)</label>
+              <select id="selFontPairing"></select>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="selLang">Idioma da Prancha</label>
+                <select id="selLang"></select>
+              </div>
+              <div class="field">
+                <label for="selColorblind">Simular Visão / P&amp;B</label>
+                <select id="selColorblind">
+                  <option value="none">Normal (Colorido)</option>
+                  <option value="deuteranopia">Deuteranopia</option>
+                  <option value="protanopia">Protanopia</option>
+                  <option value="tritanopia">Tritanopia</option>
+                  <option value="grayscale">Impressão P&amp;B (Laser)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-heading">
+              <span>Simbologia da Área de Estudo</span>
+            </div>
+            <div class="field">
+              <label>Cor de Destaque (Paletas Científicas &amp; Livre)</label>
+              <div class="swatch-row" id="swatchRow"></div>
+            </div>
+            <div class="field-row" style="align-items:end">
+              <div class="field">
+                <label for="selPattern">Preenchimento Poligonal</label>
+                <select id="selPattern">
+                  <option value="solid">Sólido Clássico</option>
+                  <option value="hatch">Hachura Diagonal (///)</option>
+                  <option value="crosshatch">Hachura Cruzada (XXX)</option>
+                  <option value="dots">Pontilhado Técnico</option>
+                  <option value="outline">Contorno Translúcido</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="inpCustomColor">Cor Livre</label>
+                <input type="color" id="inpCustomColor" class="color-picker-native" value="#B8332A" style="width:100%">
+              </div>
+            </div>
+          </div>
+
+          <div class="section-card art-control-card">
+            <div class="section-heading">
+              <span>Acabamento artístico e fundo cartográfico</span>
+            </div>
+            <div class="field">
+              <label for="selArtStyle">Acabamento da área de estudo</label>
+              <select id="selArtStyle">
+                <option value="relevo">Relevo editorial com profundidade</option>
+                <option value="aquarela">Aquarela fluida</option>
+                <option value="gravura">Gravura clássica</option>
+                <option value="neon">Neon cartográfico</option>
+                <option value="vitral">Vitral contemporâneo</option>
+                <option value="nenhum">Nenhum — saída técnica pura</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="selBasemapStyle">Mapa de fundo personalizado</label>
+              <select id="selBasemapStyle">
+                <option value="papel-antigo">Papel antigo editorial</option>
+                <option value="classico">Clássico do tema selecionado</option>
+                <option value="oceano-profundo">Oceano profundo</option>
+                <option value="satelite-abstrato">Satélite abstrato vetorial</option>
+                <option value="urbano-noturno">Urbano noturno</option>
+                <option value="minimal-claro">Minimal claro</option>
+                <option value="personalizado">Imagem ou textura própria</option>
+              </select>
+            </div>
+            <div class="field-row" style="align-items:end">
+              <div class="field">
+                <label for="btnUploadBasemapImage">Textura ou imagem própria</label>
+                <button type="button" class="btn sm" id="btnUploadBasemapImage">Enviar mapa de fundo</button>
+                <input type="file" id="inpBasemapImageFile" accept="image/png,image/jpeg,image/webp" hidden>
+              </div>
+              <div class="field">
+                <label for="btnClearBasemapImage">Fundo personalizado</label>
+                <button type="button" class="btn sm" id="btnClearBasemapImage">Limpar imagem</button>
+              </div>
+            </div>
+            <span class="help-note" id="basemapImageStatus">PNG, JPG ou WebP até 1,5 MB; a imagem fica incorporada ao SVG/projeto.</span>
+            <div class="field">
+              <label for="rngShadowIntensity">Intensidade de sombras (<span id="lblShadowIntensityVal">28%</span>)</label>
+              <input type="range" id="rngShadowIntensity" min="0" max="1" step="0.02" value="0.28" style="height:36px;accent-color:var(--accent)">
+            </div>
+            <div class="art-finish-preview" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== ABA 3: CAMADAS SIG, COROPLÉTICO & PONTOS ==================== -->
+        <section class="tab-panel" id="tab-camadas" role="tabpanel">
+          <!-- Mapa Temático Coroplético -->
+          <div class="section-card">
+            <div class="section-heading">
+              <span>Mapa Temático Coroplético (IBGE / CSV)</span>
+            </div>
+            <label class="switch-item">
+              <span>Ativar classificação coroplética municipal</span>
+              <input type="checkbox" id="chkChoroplethEnabled">
+              <span class="switch-track"></span>
+            </label>
+            <div id="choroplethControls" hidden style="display:flex;flex-direction:column;gap:9px">
+              <div class="field">
+                <label for="selChoroSource">Variável Estatística</label>
+                <select id="selChoroSource">
+                  <option value="ibge-pop">IBGE Censo 2022 — População Residente (hab.)</option>
+                  <option value="ibge-dens">IBGE Censo 2022 — Densidade Demográfica (hab./km²)</option>
+                  <option value="ibge-area">IBGE — Área Territorial Oficial (km²)</option>
+                  <option value="csv">CSV Próprio (código IBGE ou nome + valor)</option>
+                </select>
+              </div>
+              <div id="choroCsvBox" hidden style="display:flex;flex-direction:column;gap:6px">
+                <button type="button" class="btn sm" id="btnUploadChoroCsv">Carregar Planilha CSV (.csv / .tsv)</button>
+                <input type="file" id="inpChoroCsvFile" accept=".csv,.tsv,.txt" hidden>
+                <div class="field" id="wrapChoroCsvCol" hidden>
+                  <label for="selChoroCsvCol">Coluna Numérica do CSV</label>
+                  <select id="selChoroCsvCol"></select>
+                </div>
+                <span class="help-note" id="choroCsvStatus">Formato esperado: <code>cod_ibge;valor</code> ou <code>municipio;uf;valor</code></span>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="selChoroMethod">Método de Quebras</label>
+                  <select id="selChoroMethod">
+                    <option value="jenks">Quebras Naturais (Jenks)</option>
+                    <option value="quantiles">Quantis (Contagem Igual)</option>
+                    <option value="equal">Intervalos Iguais</option>
+                    <option value="stddev">Desvio Padrão</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="selChoroClasses">Classes</label>
+                  <select id="selChoroClasses">
+                    <option value="3">3 classes</option>
+                    <option value="4">4 classes</option>
+                    <option value="5" selected>5 classes</option>
+                    <option value="6">6 classes</option>
+                    <option value="7">7 classes</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="selChoroRamp">Rampa de Cores Científica</label>
+                <select id="selChoroRamp"></select>
+              </div>
+              <div class="ramp-preview-bar" id="choroRampPreview"></div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="inpChoroLabel">Título da Variável na Legenda</label>
+                  <input type="text" id="inpChoroLabel" placeholder="Automático conforme indicador" maxlength="48">
+                </div>
+                <div class="field">
+                  <label for="inpChoroUnit">Unidade</label>
+                  <input type="text" id="inpChoroUnit" placeholder="hab., %, km²…" maxlength="18">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Camadas Vetoriais Externas (GeoJSON / KML / GPX / WKT) -->
+          <div class="section-card">
+            <div class="section-heading">
+              <span>Camadas Vetoriais Próprias (SIG)</span>
+              <span class="version-pill">GeoJSON · KML · GPX · WKT</span>
+            </div>
+            <div class="drop-box" id="vectorDropBox" role="button" tabindex="0">
+              Clique ou arraste <strong>.geojson</strong>, <strong>.kml</strong>, <strong>.gpx</strong> ou <strong>.wkt</strong> (bacias, rios, rodovias, CAR, UCs)
+            </div>
+            <input type="file" id="inpVectorFile" accept=".geojson,.json,.kml,.gpx,.wkt,.txt" multiple hidden>
+            <div class="layers-list" id="customLayersList"></div>
+          </div>
+
+          <!-- Pontos Amostrais & Importação em Lote (CSV / UTM) -->
+          <div class="section-card">
+            <div class="section-heading">
+              <span>Pontos Amostrais / Estações (GMS, Dec. &amp; UTM)</span>
+              <button type="button" class="btn xs" id="btnToggleBatchCsv">+ Lote CSV/UTM</button>
+            </div>
+            <div id="batchCsvPanel" hidden style="display:flex;flex-direction:column;gap:7px">
+              <div class="field">
+                <label for="txtBatchCsv">Cole CSV/TSV (Lat/Lon ou Este/Norte UTM)</label>
+                <textarea id="txtBatchCsv" placeholder="nome;lat;lon&#10;P01;-20.3855;-43.5035&#10;P02;20°24'10&quot;S;43°31'05&quot;W&#10;&#10;Ou UTM:&#10;nome;easting;northing;zone;hemi&#10;E01;656340;7744890;23;S"></textarea>
+              </div>
+              <div style="display:flex;gap:6px">
+                <button type="button" class="btn sm primary" id="btnImportBatchCsv" style="flex:1">Importar Pontos</button>
+                <button type="button" class="btn sm" id="btnUploadPointsCsvFile">Arquivo CSV</button>
+                <input type="file" id="inpPointsCsvFile" accept=".csv,.tsv,.txt" hidden>
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="inpPtName">Rótulo do Ponto</label>
+                <input type="text" id="inpPtName" placeholder="Ex.: P01 — Estação Fluviométrica" maxlength="40">
+              </div>
+              <div class="field">
+                <label for="inpPtGroup">Grupo / Categoria</label>
+                <input type="text" id="inpPtGroup" placeholder="Ex.: Hidrologia" maxlength="32">
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="inpPtLat">Lat (Dec/GMS) ou UTM N</label>
+                <input type="text" id="inpPtLat" placeholder="-20.3855 ou 7744890">
+              </div>
+              <div class="field">
+                <label for="inpPtLon">Lon (Dec/GMS) ou UTM E</label>
+                <input type="text" id="inpPtLon" placeholder="-43.5035 ou 656340">
+              </div>
+            </div>
+            <div class="field-row" style="align-items:end">
+              <div class="field">
+                <label for="selPtShape">Símbolo</label>
+                <select id="selPtShape">
+                  <option value="circle">Círculo</option>
+                  <option value="triangle">Triângulo</option>
+                  <option value="square">Quadrado</option>
+                  <option value="diamond">Losango</option>
+                  <option value="crosshair">Cruzeta Técnica</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="inpPtColor">Cor</label>
+                <input type="color" id="inpPtColor" class="color-picker-native" value="#F59E0B" style="width:100%">
+              </div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn sm" id="btnAddPointManual" style="flex:1">+ Inserir Ponto</button>
+              <button type="button" class="btn sm" id="btnClearAllPoints" hidden>Limpar</button>
+            </div>
+
+            <div class="field">
+              <label for="inpPointsLegend">Título da Camada na Legenda</label>
+              <input type="text" id="inpPointsLegend" placeholder="Pontos amostrais / interesse" maxlength="42">
+            </div>
+
+            <div class="points-list" id="pointsList"></div>
+          </div>
+        </section>
+
+        <!-- ==================== ABA 4: ELEMENTOS, TEXTOS & ACABAMENTO ==================== -->
+        <section class="tab-panel" id="tab-elementos" role="tabpanel">
+          <div class="section-card">
+            <div class="section-heading">
+              <span>Textos &amp; Autoria da Prancha</span>
+            </div>
+            <div class="field">
+              <label for="inpAuthor">Autor(es) / Instituição / Laboratório</label>
+              <input type="text" id="inpAuthor" placeholder="Ex.: Silva, M. A. — IGC/UFMG" maxlength="90">
+            </div>
+            <div class="field">
+              <label for="inpCustomTitle">Título Personalizado (vazio = automático)</label>
+              <input type="text" id="inpCustomTitle" placeholder="Automático conforme município e idioma" maxlength="110">
+            </div>
+            <div class="field">
+              <label for="inpCustomSubtitle">Subtítulo Personalizado (vazio = automático)</label>
+              <input type="text" id="inpCustomSubtitle" placeholder="Ex.: Bacia do Rio Doce · Minas Gerais" maxlength="110">
+            </div>
+            <div class="field">
+              <label for="inpCustomLegendStudy">Rótulo da Área de Estudo na Legenda</label>
+              <input type="text" id="inpCustomLegendStudy" placeholder="Automático" maxlength="55">
+            </div>
+          </div>
+
+          <div class="section-card">
+            <div class="section-heading">
+              <span>Convenções &amp; Acabamento Cartográfico</span>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="selFrameStyle">Moldura / Grade</label>
+                <select id="selFrameStyle">
+                  <option value="zebra">Zebrada Graduada (ABNT)</option>
+                  <option value="ticks">Científica (Ticks Externos)</option>
+                  <option value="crosshairs">Cruzetas Topográficas (+)</option>
+                  <option value="double">Moldura Dupla Clássica</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="selCompassStyle">Rosa dos Ventos</label>
+                <select id="selCompassStyle">
+                  <option value="rose8">Rosa 8 Pontas (Clássica)</option>
+                  <option value="needle4">Agulha 4 Pontas (IBGE)</option>
+                  <option value="minimal">Seta Minimalista (Q1)</option>
+                  <option value="nautical">Rosa Náutica Editorial</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="selScaleStyle">Barra de Escala</label>
+                <select id="selScaleStyle">
+                  <option value="double">Dupla Alternada (IBGE)</option>
+                  <option value="single">Simples Segmentada</option>
+                  <option value="scientific">Régua Científica Fina</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rngMapZoom">Enquadramento (<span id="lblZoomVal">1.00×</span>)</label>
+                <input type="range" id="rngMapZoom" min="0.45" max="3.5" step="0.05" value="1" style="height:36px;accent-color:var(--accent)">
+              </div>
+            </div>
+
+            <div class="switch-list">
+              <label class="switch-item">
+                <span>Grade de coordenadas geográficas / UTM</span>
+                <input type="checkbox" id="chkGraticule" checked>
+                <span class="switch-track"></span>
+              </label>
+              <label class="switch-item">
+                <span>Malha de municípios vizinhos</span>
+                <input type="checkbox" id="chkNeighbors" checked>
+                <span class="switch-track"></span>
+              </label>
+              <label class="switch-item">
+                <span>Nomes dos municípios limítrofes</span>
+                <input type="checkbox" id="chkNeighborLabels" checked>
+                <span class="switch-track"></span>
+              </label>
+              <label class="switch-item">
+                <span>Nome sobre a área de estudo</span>
+                <input type="checkbox" id="chkStudyLabels" checked>
+                <span class="switch-track"></span>
+              </label>
+              <label class="switch-item">
+                <span>Mini-mapas (América do Sul/BR e UF)</span>
+                <input type="checkbox" id="chkInsets" checked>
+                <span class="switch-track"></span>
+              </label>
+              <label class="switch-item">
+                <span>Batimetria costeira suave (halo oceânico)</span>
+                <input type="checkbox" id="chkCoastalBathymetry" checked>
+                <span class="switch-track"></span>
+              </label>
+              <label class="switch-item">
+                <span>Linhas de articulação dos mini-mapas</span>
+                <input type="checkbox" id="chkInsetConnectors" checked>
+                <span class="switch-track"></span>
+              </label>
+              <label class="switch-item">
+                <span>Malha estadual completa em precisão máxima (padrão visual recomendado)</span>
+                <input type="checkbox" id="chkHighResStateMesh">
+                <span class="switch-track"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Anotações Livres -->
+          <div class="section-card">
+            <div class="section-heading">
+              <span>Anotações Textuais no Mapa</span>
+              <button type="button" class="btn xs" id="btnClearAnnotations" hidden>Limpar</button>
+            </div>
+            <p class="help-note">
+              Use a ferramenta <strong>Anotar</strong> na barra superior do mapa para clicar e posicionar notas (ex.: nome de rio, serra, rodovia).
+            </p>
+            <div class="points-list" id="annotationsList"></div>
+          </div>
+        </section>
+
+        <!-- ==================== ABA 5: PLUGINS & COMUNIDADE ==================== -->
+        <section class="tab-panel" id="tab-plugins" role="tabpanel">
+          <div class="section-card">
+            <div class="section-heading">
+              <span>Extensões &amp; Ecossistema Open-Source</span>
+            </div>
+            <p class="help-note">
+              Ative plugins oficiais ou carregue arquivos <strong>.js</strong> (Plugin SDK v3) e <strong>.json</strong> (Temas) desenvolvidos pela comunidade.
+            </p>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn sm primary" id="btnLoadPluginFile" style="flex:1">+ Carregar Plugin (.js / .json)</button>
+              <input type="file" id="inpPluginFile" accept=".js,.json" hidden>
+            </div>
+          </div>
+
+          <div class="plugins-list" id="pluginsList"></div>
+        </section>
       </div>
-      <div>
-        <h1>Prancha Cartográfica</h1>
-        <p>Mapas de localização municipal — padrão acadêmico</p>
+
+      <!-- Rodapé de Ação -->
+      <footer class="sidebar-footer">
+        <button type="button" class="btn primary" id="btnGenerate" disabled>
+          Gerar / Atualizar Prancha Cartográfica
+        </button>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.8px;color:var(--text-muted)">
+          <span id="cacheStatsLabel">IBGE Malhas v3 · SIRGAS 2000</span>
+          <button type="button" id="btnClearCache" style="border:none;background:none;color:var(--accent);cursor:pointer;font-size:10.8px;font-weight:600">Limpar cache</button>
+        </div>
+      </footer>
+    </aside>
+
+    <!-- ==================== PALCO INTERATIVO & BARRA SUPERIOR ==================== -->
+    <main class="workspace" id="workspaceArea">
+      <header class="workspace-toolbar">
+        <div class="toolbar-left">
+          <button type="button" class="icon-btn" id="btnToggleSidebar" title="Alternar painel lateral / Modo Foco (F)" aria-label="Alternar painel lateral">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/>
+            </svg>
+          </button>
+          <div class="territory-pill" id="territorySummaryPill">
+            <span>Selecione um município ou exemplo pronto</span>
+          </div>
+          <button type="button" class="audit-pill" id="btnOpenAuditModal" hidden title="Abrir Auditoria Cartográfica ABNT / Q1">
+            <span id="auditScoreText">ABNT —%</span>
+          </button>
+        </div>
+
+        <div class="toolbar-right">
+          <button type="button" class="icon-btn" id="btnOpenShortcutsModal" title="Atalhos de teclado (?)" aria-label="Atalhos de teclado" style="font-weight:700;font-size:13px">?</button>
+          <div class="zoom-group" aria-label="Zoom de visualização da prancha">
+            <button type="button" id="btnZoomOut" title="Reduzir zoom da folha">−</button>
+            <button type="button" id="btnZoomFit" title="Ajustar prancha à tela (0)">Ajustar</button>
+            <button type="button" id="btnZoomIn" title="Ampliar zoom da folha">+</button>
+          </div>
+
+          <button type="button" class="btn sm" id="btnOpenAcademicModal" disabled title="Metodologia ABNT, Inglês, Espanhol, LaTeX e BibTeX">
+            Texto ABNT &amp; LaTeX
+          </button>
+
+          <button type="button" class="btn sm" id="btnShareLink" disabled title="Copiar link reproduzível para este mapa">
+            Compartilhar
+          </button>
+
+          <div class="export-dropdown">
+            <button type="button" class="btn sm primary" id="btnExportMenuToggle" disabled>
+              Exportar Prancha ▾
+            </button>
+            <div class="export-menu" id="exportMenu" hidden>
+              <button type="button" class="export-menu-item" data-export="copy-png-300">
+                <strong>Copiar Imagem PNG (300 DPI)</strong>
+                <span>Cola direto no Word, Google Docs e Slides (Ctrl+V)</span>
+              </button>
+              <button type="button" class="export-menu-item" data-export="png-300">
+                <strong>PNG 300 DPI (Padrão ABNT)</strong>
+                <span>Alta resolução p/ Word, TCC e Artigos</span>
+              </button>
+              <button type="button" class="export-menu-item" data-export="png-600">
+                <strong>PNG 600 DPI (Ultra-HD / Gráfica)</strong>
+                <span>Altíssima definição p/ Pôster e Periódico Q1</span>
+              </button>
+              <button type="button" class="export-menu-item" data-export="png-150">
+                <strong>PNG 150 DPI (Leve / Slides)</strong>
+                <span>Ideal para apresentações e web</span>
+              </button>
+              <button type="button" class="export-menu-item" data-export="svg">
+                <strong>SVG Vetorial em Camadas</strong>
+                <span>Camadas nomeadas p/ Inkscape, Illustrator e QGIS</span>
+              </button>
+              <button type="button" class="export-menu-item" data-export="pdf">
+                <strong>PDF Vetorial (A4 / A3)</strong>
+                <span>Impressão vetorial sem margens p/ LaTeX</span>
+              </button>
+              <button type="button" class="export-menu-item" data-export="geojson">
+                <strong>GeoJSON (SIRGAS 2000)</strong>
+                <span>Área de estudo + camadas + pontos p/ SIG</span>
+              </button>
+              <button type="button" class="export-menu-item" data-export="academic-zip">
+                <strong>Pacote Acadêmico Completo (.zip)</strong>
+                <span>SVG + PNG 300 DPI + GeoJSON + LaTeX + BibTeX + projeto</span>
+              </button>
+              <button type="button" class="export-menu-item" data-export="variations-zip">
+                <strong>Matriz de 200 Variações (.zip)</strong>
+                <span>200 SVGs combinando temas, layouts, projeções e acabamentos</span>
+              </button>
+              <div id="pluginExportersContainer"></div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Container Relativo do Palco (evita sobreposição na toolbar e mantém controles fixos) -->
+      <div class="stage-container" id="stageContainer">
+        <!-- Barra Flutuante de Ferramentas Interativas do Mapa -->
+        <div class="stage-floating-tools" role="toolbar" aria-label="Ferramentas interativas do mapa">
+          <button type="button" class="stage-tool-btn active" data-stage-tool="pan" title="Arraste no mapa para mover; rode o scroll para ampliar no cursor (Padrão)">
+            Mover / Zoom
+          </button>
+          <button type="button" class="stage-tool-btn" data-stage-tool="select" title="Clique em municípios vizinhos no mapa para adicionar/remover da área de estudo (S ou Shift+Clique)">
+            ± Vizinho
+          </button>
+          <button type="button" class="stage-tool-btn" data-stage-tool="pick" title="Clique no mapa principal para plotar um ponto amostral (P)">
+            + Ponto
+          </button>
+          <button type="button" class="stage-tool-btn" data-stage-tool="measure" title="Medir distância, área geodésica (3+ pts) e azimute (M · Botão direito desfaz)">
+            Régua &amp; Área
+          </button>
+          <button type="button" class="stage-tool-btn" data-stage-tool="annotate" title="Clique no mapa para adicionar uma anotação textual (A)">
+            Anotar
+          </button>
+          <button type="button" class="stage-tool-btn" id="btnResetMapView" title="Centralizar e restaurar enquadramento do mapa">
+            Recentrar
+          </button>
+        </div>
+
+        <!-- Inspetor Territorial ao Vivo (Hover sobre o mapa) -->
+        <div class="hover-inspector-pill" id="hoverInspectorPill" hidden></div>
+
+        <!-- Área da Prancha -->
+        <div class="stage-viewport tool-pan" id="stageViewport">
+          <div class="sheet-frame" id="sheetFrame" style="width:920px;height:650px">
+            <svg
+              id="sheetSvg"
+              viewBox="0 0 1123 794"
+              role="img"
+              aria-label="Prancha cartográfica de localização"
+            ></svg>
+          </div>
+        </div>
+
+        <!-- HUD da Régua Geodésica & Área -->
+        <div class="measure-pill" id="measurePill" hidden>
+          <span id="measureText">Clique em 2 ou mais pontos no mapa para medir…</span>
+          <button type="button" class="btn xs" id="btnUndoMeasure" title="Desfazer último vértice (Backspace / Botão direito)">Desfazer</button>
+          <button type="button" class="btn xs" id="btnMeasureToPoints" title="Converter vértices medidos em pontos amostrais">+ Pontos</button>
+          <button type="button" class="btn xs" id="btnClearMeasure">Limpar</button>
+        </div>
+
+        <!-- Popover Inline para Anotações Georreferenciadas -->
+        <div class="annotation-popover" id="annotationPopover" hidden>
+          <div class="annotation-popover-head">
+            <strong>Nova Anotação Georreferenciada</strong>
+            <button type="button" class="btn xs" id="btnAnnCancel" aria-label="Cancelar">✕</button>
+          </div>
+          <input type="text" id="inpAnnText" placeholder="Ex.: Rio Doce, Serra do Espinhaço, BR-040" maxlength="60">
+          <div class="annotation-popover-row">
+            <label>Cor <input type="color" id="inpAnnColor" class="color-picker-native" value="#191816" style="width:28px;height:26px"></label>
+            <label>Fundo <input type="color" id="inpAnnBg" class="color-picker-native" value="#FFFFFF" style="width:28px;height:26px"></label>
+            <label>Tam.
+              <select id="selAnnSize" style="height:26px;font-size:11.5px;width:66px">
+                <option value="8">8 pt</option>
+                <option value="9.5" selected>9.5 pt</option>
+                <option value="11.5">11.5 pt</option>
+                <option value="14">14 pt</option>
+              </select>
+            </label>
+            <button type="button" class="btn xs primary" id="btnAnnSave" style="margin-left:auto">Inserir</button>
+          </div>
+        </div>
+
+        <!-- Overlay de Arrastar & Soltar Arquivo -->
+        <div class="drop-zone-overlay" id="dropZoneOverlay" hidden>
+          Solte seu arquivo GeoJSON, KML, GPX, WKT, CSV ou Projeto (.carto.json) aqui
+        </div>
+
+        <!-- Sobreposição Inicial / Carregamento / Erro -->
+        <div class="stage-overlay" id="stageOverlay">
+          <div class="overlay-card" id="overlayCard">
+            <img src="assets/favicon.svg" alt="" width="48" height="48">
+            <h2>CartoBrasil Studio v3</h2>
+            <p>
+              Busque qualquer um dos <strong>5.571 municípios brasileiros</strong> (<code>Ctrl+K</code>), monte mapas temáticos coropléticos, importe GeoJSON/KML ou teste um exemplo:
+            </p>
+            <div class="preset-grid" id="welcomePresets" style="width:100%;margin-top:6px"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barra de Status e Coordenadas em Tempo Real -->
+      <footer class="gis-statusbar">
+        <span id="statusMessage" class="status-msg">Pronto · Carregando catálogo oficial IBGE…</span>
+        <span id="cursorCoords">Passe o cursor sobre o mapa principal para ler coordenadas SIRGAS 2000 &amp; UTM</span>
+      </footer>
+    </main>
+  </div>
+
+  <!-- ==================== MODAL: GERADOR ACADÊMICO ABNT / LATEX / BIBTEX ==================== -->
+  <div class="modal-backdrop" id="academicModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="academicModalTitle">
+      <div class="modal-header">
+        <h3 id="academicModalTitle">Gerador Automático de Metodologia, Citação ABNT, LaTeX &amp; Tabela UTM</h3>
+        <button type="button" class="icon-btn" id="btnCloseAcademicModal" aria-label="Fechar janela">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="academic-block">
+          <div class="academic-block-head">
+            <strong>1. Caracterização da Área de Estudo — Metodologia (Português)</strong>
+            <button type="button" class="btn sm" data-copy-target="txtMethodPt">Copiar texto</button>
+          </div>
+          <textarea id="txtMethodPt" readonly></textarea>
+        </div>
+
+        <div class="academic-block">
+          <div class="academic-block-head">
+            <strong>2. Study Area Description — International Journals (English)</strong>
+            <button type="button" class="btn sm" data-copy-target="txtMethodEn">Copy English</button>
+          </div>
+          <textarea id="txtMethodEn" readonly></textarea>
+        </div>
+
+        <div class="academic-block">
+          <div class="academic-block-head">
+            <strong>3. Título e Fonte da Figura (Padrão ABNT NBR 14724)</strong>
+            <button type="button" class="btn sm" data-copy-target="txtAbntCaption">Copiar legenda</button>
+          </div>
+          <textarea id="txtAbntCaption" style="min-height:64px" readonly></textarea>
+        </div>
+
+        <div class="academic-block">
+          <div class="academic-block-head">
+            <strong>4. Código LaTeX (Overleaf / Artigos Científicos)</strong>
+            <button type="button" class="btn sm" data-copy-target="txtLatex">Copiar LaTeX</button>
+          </div>
+          <textarea id="txtLatex" style="min-height:110px" readonly></textarea>
+        </div>
+
+        <div class="academic-block">
+          <div class="academic-block-head">
+            <strong>5. Referência BibTeX (Malhas IBGE + CartoBrasil)</strong>
+            <button type="button" class="btn sm" data-copy-target="txtBibtex">Copiar BibTeX</button>
+          </div>
+          <textarea id="txtBibtex" style="min-height:110px" readonly></textarea>
+        </div>
+
+        <div class="academic-block">
+          <div class="academic-block-head">
+            <strong>6. Tabela LaTeX de Coordenadas dos Pontos Amostrais (SIRGAS 2000 / UTM)</strong>
+            <button type="button" class="btn sm" data-copy-target="txtLatexPoints">Copiar tabela</button>
+          </div>
+          <textarea id="txtLatexPoints" style="min-height:90px" readonly></textarea>
+        </div>
       </div>
     </div>
+  </div>
 
-    <div class="field">
-      <label for="selEstado">Estado (UF)</label>
-      <select id="selEstado" aria-label="Selecionar estado">
-        <option value="">Carregando estados…</option>
-      </select>
-    </div>
-
-    <div class="field">
-      <label for="selMunicipio">Município</label>
-      <select id="selMunicipio" disabled aria-label="Selecionar município">
-        <option value="">Selecione um estado primeiro</option>
-      </select>
-    </div>
-
-    <div class="field">
-      <label for="inpAutor">Autor / Instituição</label>
-      <input type="text" id="inpAutor" placeholder="Ex.: Maria Silva — UFMG" maxlength="80">
-    </div>
-
-    <div class="field linha-cor">
-      <label for="inpCor">Cor de destaque do município</label>
-      <input type="color" id="inpCor" value="#B03A2E" aria-label="Cor de destaque">
-    </div>
-
-    <div class="switches">
-      <label class="switch"><input type="checkbox" id="chkGraticula" checked><span class="trilho" aria-hidden="true"></span>Grade de coordenadas</label>
-      <label class="switch"><input type="checkbox" id="chkVizinhos" checked><span class="trilho" aria-hidden="true"></span>Municípios vizinhos</label>
-      <label class="switch"><input type="checkbox" id="chkInsets" checked><span class="trilho" aria-hidden="true"></span>Mini-mapas de contexto</label>
-    </div>
-
-    <div class="actions">
-      <button class="btn primario" id="btnGerar" disabled>Gerar mapa</button>
-      <button class="btn" id="btnExportar" disabled>Exportar PNG (300 DPI)</button>
-    </div>
-    <p class="status" id="status" role="status"></p>
-
-    <footer class="rodape">
-      Dados: IBGE — API de Malhas Territoriais (v3) e API de Localidades (v1).
-      Sistema de referência: SIRGAS 2000 (EPSG:4674). Prancha em proporção A4 paisagem.
-    </footer>
-  </aside>
-
-  <!-- ================= PRANCHA (A4 PAISAGEM) ================= -->
-  <main class="palco">
-    <div class="prancha-wrap">
-      <svg id="prancha" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1123 794" role="img"
-           aria-label="Prancha cartográfica de localização municipal"></svg>
-
-      <div class="overlay" id="overlay">
-        <div class="icone" aria-hidden="true">🗺️</div>
-        <h2>Nenhum mapa gerado ainda</h2>
-        <p>Selecione um <strong>estado</strong> e um <strong>município</strong> no painel ao lado e clique em <strong>Gerar mapa</strong> para montar a prancha de localização.</p>
+  <!-- ==================== MODAL: AUDITORIA CARTOGRÁFICA ABNT / Q1 ==================== -->
+  <div class="modal-backdrop" id="auditModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="auditModalTitle">
+      <div class="modal-header">
+        <h3 id="auditModalTitle">Auditoria Cartográfica Automática (ABNT / IBGE / Q1)</h3>
+        <button type="button" class="icon-btn" id="btnCloseAuditModal" aria-label="Fechar janela">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="auditSummaryBanner" class="section-card"></div>
+        <div class="audit-list" id="auditChecksList"></div>
       </div>
     </div>
-  </main>
-</div>
-
-<script>
-'use strict';
-/* =====================================================================
-   PRANCHA CARTOGRÁFICA — GERADOR DE MAPAS DE LOCALIZAÇÃO MUNICIPAL
-   ---------------------------------------------------------------------
-   Fontes de dados (APIs públicas do IBGE, sem chave):
-     • Localidades v1  — listas de estados e municípios (seletores)
-     • Malhas v3       — geometrias GeoJSON (Brasil, estados, municípios)
-   Renderização: SVG puro (projeção equiretangular / Plate Carrée),
-   ideal para exportação estática em alta resolução via <canvas>.
-   Datum de referência das malhas do IBGE: SIRGAS 2000 (EPSG:4674).
-   ===================================================================== */
-
-/* ------------------------------ 1. CONFIGURAÇÃO ---------------------- */
-const FORMATO_GEOJSON = encodeURIComponent('application/vnd.geo+json');
-const IBGE_LOCALIDADES = 'https://servicodados.ibge.gov.br/api/v1/localidades';
-const IBGE_MALHAS = 'https://servicodados.ibge.gov.br/api/v3/malhas';
-const API = {
-  // API de Localidades (v1) — popula os seletores
-  estados: IBGE_LOCALIDADES + '/estados?orderBy=nome',
-  municipios: (uf) => IBGE_LOCALIDADES + '/estados/' + uf + '/municipios?orderBy=nome',
-  // API de Malhas (v3) — geometrias GeoJSON
-  malhaBrasil: IBGE_MALHAS + '/paises/BR?formato=' + FORMATO_GEOJSON + '&qualidade=minima',
-  malhaBrasilUFs: IBGE_MALHAS + '/paises/BR?formato=' + FORMATO_GEOJSON + '&intrarregiao=UF&qualidade=minima',
-  // Qualidade "maxima" (sem generalização): o IBGE simplifica cada malha de forma
-  // independente, então em qualidades menores o limite estadual não coincide com os
-  // polígonos municipais — visível em municípios de borda. Com "maxima" as camadas casam.
-  malhaEstado: (uf) => IBGE_MALHAS + '/estados/' + uf + '?formato=' + FORMATO_GEOJSON + '&qualidade=maxima',
-  malhaMunicipios: (uf) => IBGE_MALHAS + '/estados/' + uf + '?formato=' + FORMATO_GEOJSON + '&intrarregiao=municipio&qualidade=maxima',
-};
-
-// Dimensões da prancha (proporção A4 paisagem: 297 �� 210 mm @ 96 dpi)
-const PRANCHA = { W: 1123, H: 794 };
-// Exportação em ~300 DPI (A4 paisagem: 3508 × 2480 px)
-const EXPORT = { W: 3508, H: 2480 };
-
-const CORES = {
-  texto: '#2C2C2B', texto2: '#55524E', texto3: '#7D7A75',
-  vizinhoFill: '#EFEDEA', vizinhoStroke: '#B9B6B1',
-  contextoFill: '#F0EFED', contextoStroke: '#ADAAA5',
-  limiteEstadual: '#55524E', limiteNacional: '#2C2C2B',
-  graticula: '#C9C6C2', moldura: '#2C2C2B', caixaFundo: '#F9F8F7', borda: '#E6E5E3',
-};
-
-/* ------------------------------ 2. ESTADO GLOBAL --------------------- */
-const app = {
-  ufs: [],            // lista de estados (API v1)
-  municipios: [],     // lista de municípios da UF atual (API v1)
-  dados: null,        // malhas carregadas p/ prancha atual
-  gerado: false,
-};
-
-// Cache simples em memória: URL -> Promise<JSON> (evita rebaixar malhas)
-const cacheRequisicoes = new Map();
-
-/* ------------------------------ 3. ACESSO A DADOS -------------------- */
-/** Busca JSON com cache em memória e tratamento de erros de rede. */
-function buscarJson(url) {
-  if (cacheRequisicoes.has(url)) return cacheRequisicoes.get(url);
-  const promessa = fetch(url, { headers: { Accept: 'application/vnd.geo+json, application/json;q=0.9' } })
-    .then((resposta) => {
-      if (!resposta.ok) throw new Error(`Servidor do IBGE respondeu com HTTP ${resposta.status}.`);
-      return resposta.json();
-    })
-    .catch((erro) => {
-      cacheRequisicoes.delete(url); // não guarda falhas no cache
-      throw erro;
-    });
-  cacheRequisicoes.set(url, promessa);
-  return promessa;
-}
-
-/** Localiza a feição do município na malha municipal (propriedade codarea). */
-function localizarFeicaoMunicipio(malhaMunicipios, idMunicipio) {
-  const id = String(idMunicipio);
-  const feicoes = malhaMunicipios && malhaMunicipios.features ? malhaMunicipios.features : [];
-  return (
-    feicoes.find((f) => String(f.properties && f.properties.codarea) === id) ||
-    feicoes.find((f) => String(f.properties && f.properties.codarea).slice(0, 6) === id.slice(0, 6)) ||
-    null
-  );
-}
-
-/* ------------------------------ 4. GEOMETRIA / PROJEÇÃO -------------- */
-/** Percorre todas as coordenadas [lon,lat] de um GeoJSON qualquer. */
-function percorrerCoordenadas(objeto, fn) {
-  if (!objeto) return;
-  if (objeto.type === 'FeatureCollection') objeto.features.forEach((f) => percorrerCoordenadas(f, fn));
-  else if (objeto.type === 'Feature') percorrerCoordenadas(objeto.geometry, fn);
-  else if (objeto.type === 'GeometryCollection') objeto.geometries.forEach((g) => percorrerCoordenadas(g, fn));
-  else {
-    const profundidade = { Point: 0, MultiPoint: 1, LineString: 1, MultiLineString: 2, Polygon: 2, MultiPolygon: 3 }[objeto.type];
-    if (profundidade === undefined) return;
-    const desce = (arr, n) => (n === 0 ? fn(arr) : arr.forEach((a) => desce(a, n - 1)));
-    desce(objeto.coordinates, profundidade);
-  }
-}
-
-/** Caixa envolvente [minLon, minLat, maxLon, maxLat] de um GeoJSON. */
-function calcularBBox(geo) {
-  const b = [Infinity, Infinity, -Infinity, -Infinity];
-  percorrerCoordenadas(geo, (p) => {
-    if (p[0] < b[0]) b[0] = p[0];
-    if (p[1] < b[1]) b[1] = p[1];
-    if (p[0] > b[2]) b[2] = p[0];
-    if (p[1] > b[3]) b[3] = p[1];
-  });
-  return b;
-}
-
-/**
- * Cria uma projeção equiretangular (Plate Carrée) ajustada (fit bounds)
- * a um retângulo absoluto (x, y, w, h) da prancha, com margem relativa.
- * Retorna proj([lon,lat]) -> [px,py], inv([px,py]) -> [lon,lat] e km/px.
- */
-function criarProjecao(bbox, x, y, w, h, margem, paraleloPadrao) {
-  const [lon1, lat1, lon2, lat2] = bbox;
-  const lam0 = (lon1 + lon2) / 2;          // longitude central
-  const phi0 = (lat1 + lat2) / 2;          // latitude central de enquadramento
-  // Paralelo padrão: pode ser fixado externamente p/ compartilhar a mesma projeção entre mapas
-  const phiRef = paraleloPadrao !== undefined ? paraleloPadrao : phi0;
-  const k = Math.cos((phiRef * Math.PI) / 180);
-  const dLon = Math.max(lon2 - lon1, 1e-9) * k;
-  const dLat = Math.max(lat2 - lat1, 1e-9);
-  const S = Math.min((w * (1 - 2 * margem)) / dLon, (h * (1 - 2 * margem)) / dLat); // px por grau
-  return {
-    S, k, lam0, phi0,
-    kmPorPx: 111.32 / S, // 1° de latitude ≈ 111,32 km
-    proj: ([lon, lat]) => [x + w / 2 + (lon - lam0) * k * S, y + h / 2 + (phi0 - lat) * S],
-    inv: ([px, py]) => [lam0 + (px - x - w / 2) / (k * S), phi0 - (py - y - h / 2) / S],
-  };
-}
-
-/** Converte geometrias GeoJSON (Polygon/MultiPolygon) em atributo d de <path>. */
-function caminhoSVG(geo, proj) {
-  let d = '';
-  const anel = (pontos) => {
-    for (let i = 0; i < pontos.length; i++) {
-      const [px, py] = proj(pontos[i]);
-      d += (i === 0 ? 'M' : 'L') + px.toFixed(2) + ' ' + py.toFixed(2);
-    }
-    d += 'Z';
-  };
-  const geometria = (g) => {
-    if (!g) return;
-    if (g.type === 'Polygon') g.coordinates.forEach(anel);
-    else if (g.type === 'MultiPolygon') g.coordinates.forEach((poligono) => poligono.forEach(anel));
-    else if (g.type === 'GeometryCollection') g.geometries.forEach(geometria);
-  };
-  if (geo.type === 'FeatureCollection') geo.features.forEach((f) => geometria(f.geometry));
-  else if (geo.type === 'Feature') geometria(geo.geometry);
-  else geometria(geo);
-  return d;
-}
-
-/* ------------------------------ 5. UTILITÁRIOS CARTOGRÁFICOS --------- */
-/** Escolhe um passo "redondo" para a gratícula (graus). */
-function passoGraticula(amplitudeGraus) {
-  const alvo = amplitudeGraus / 4;
-  const passos = [0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 15, 20];
-  return passos.find((p) => p >= alvo) || 30;
-}
-
-/** Formata grau decimal como GG°MM'H (ex.: 43°30'W); inclui segundos quando necessário (ex.: 43°30'36\"W). */
-function formatarGrau(valor, eixo) {
-  const negativo = valor < 0;
-  const totalSegundos = Math.round(Math.abs(valor) * 3600);
-  const graus = Math.floor(totalSegundos / 3600);
-  const minutos = Math.floor((totalSegundos % 3600) / 60);
-  const segundos = totalSegundos % 60;
-  const hemisferio = eixo === 'lon' ? (negativo ? 'W' : 'E') : (negativo ? 'S' : 'N');
-  const base = `${graus}°${String(minutos).padStart(2, '0')}'`;
-  return (segundos ? base + String(segundos).padStart(2, '0') + '"' : base) + hemisferio;
-}
-
-/** Arredonda para um valor "bonito" (1, 2, 2.5, 5 × 10^n). */
-function arredondarBonito(valor) {
-  const potencia = Math.pow(10, Math.floor(Math.log10(valor)));
-  const mantissa = valor / potencia;
-  const nice = mantissa < 1.5 ? 1 : mantissa < 2.25 ? 2 : mantissa < 3.5 ? 2.5 : mantissa < 7.5 ? 5 : 10;
-  return nice * potencia;
-}
-
-/** Escapa texto para uso seguro dentro do SVG. */
-function esc(texto) {
-  return String(texto).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
-/** Formata número com separador de milhar pt-BR. */
-function formatarMilhar(n) { return Math.round(n).toLocaleString('pt-BR'); }
-
-/* ------------------------------ 6. COMPONENTES DA PRANCHA ------------ */
-const SERIF = "Georgia, 'Times New Roman', serif";
-
-/** Mapa principal: município destacado + vizinhos + gratícula + escala + norte. */
-function svgMapaPrincipal(o) {
-  const { x, y, w, h, cor, mostrarGraticula, mostrarVizinhos, dados } = o;
-  const bboxMun = calcularBBox(dados.feicaoMunicipio);
-  const pr = criarProjecao(bboxMun, x, y, w, h, 0.18);
-  let s = '';
-
-  // Fundo e recorte do quadro
-  s += `<clipPath id="clipPrincipal"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath>`;
-  s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#FDFDFC"/>`;
-  s += `<g clip-path="url(#clipPrincipal)">`;
-
-  // Municípios vizinhos (malha municipal completa da UF, recortada pelo quadro)
-  if (mostrarVizinhos) {
-    s += `<path d="${caminhoSVG(dados.malhaMunicipios, pr.proj)}" fill="${CORES.vizinhoFill}" stroke="${CORES.vizinhoStroke}" stroke-width="0.7"/>`;
-  }
-  // Limite estadual
-  s += `<path d="${caminhoSVG(dados.malhaEstado, pr.proj)}" fill="${mostrarVizinhos ? 'none' : CORES.vizinhoFill}" stroke="${CORES.limiteEstadual}" stroke-width="1.4"/>`;
-  // Município destacado
-  s += `<path d="${caminhoSVG(dados.feicaoMunicipio, pr.proj)}" fill="${cor}" fill-opacity="0.92" stroke="#2C2C2B" stroke-width="1.1"/>`;
-
-  // Gratícula (linhas dentro do quadro)
-  const [lonMin, latMin] = pr.inv([x, y + h]);
-  const [lonMax, latMax] = pr.inv([x + w, y]);
-  const passo = passoGraticula(Math.max(lonMax - lonMin, latMax - latMin));
-  let rotulos = '';
-  if (mostrarGraticula) {
-    s += `<g stroke="${CORES.graticula}" stroke-width="0.6" stroke-dasharray="1 3">`;
-    for (let lon = Math.ceil(lonMin / passo) * passo; lon <= lonMax + 1e-9; lon += passo) {
-      const px = pr.proj([lon, pr.phi0])[0];
-      s += `<line x1="${px.toFixed(2)}" y1="${y}" x2="${px.toFixed(2)}" y2="${y + h}"/>`;
-      rotulos += `<text x="${px.toFixed(2)}" y="${y + h + 14}" text-anchor="middle" font-family="${SERIF}" font-size="9.5" fill="${CORES.texto2}">${formatarGrau(lon, 'lon')}</text>`;
-    }
-    for (let lat = Math.ceil(latMin / passo) * passo; lat <= latMax + 1e-9; lat += passo) {
-      const py = pr.proj([pr.lam0, lat])[1];
-      s += `<line x1="${x}" y1="${py.toFixed(2)}" x2="${x + w}" y2="${py.toFixed(2)}"/>`;
-      rotulos += `<text x="${x - 6}" y="${(py + 3).toFixed(2)}" text-anchor="end" font-family="${SERIF}" font-size="9.5" fill="${CORES.texto2}">${formatarGrau(lat, 'lat')}</text>`;
-    }
-    s += `</g>`;
-  }
-  s += `</g>`; // fim do clip
-
-  // Rótulos da gratícula (fora do quadro) e moldura
-  s += rotulos;
-  s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${CORES.moldura}" stroke-width="1.2"/>`;
-
-  // Rótulo do município no centróide aproximado (com halo branco)
-  const [cxm, cym] = pr.proj([(bboxMun[0] + bboxMun[2]) / 2, (bboxMun[1] + bboxMun[3]) / 2]);
-  s += `<text x="${cxm.toFixed(1)}" y="${cym.toFixed(1)}" text-anchor="middle" font-family="${SERIF}" font-size="12" font-weight="bold" fill="#2C2C2B" stroke="#FFFFFF" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${esc(o.nomeMunicipio)}</text>`;
-
-  // Seta de norte e barra de escala (dentro do quadro)
-  s += svgSetaNorte(x + w - 38, y + 44);
-  s += svgBarraEscala(x + 16, y + h - 54, pr.kmPorPx);
-
-  return { svg: s, kmPorPx: pr.kmPorPx, extensao: { lonMin, latMin, lonMax, latMax } };
-}
-
-/** Seta de norte (estilo clássico, meia face preta / meia branca). */
-function svgSetaNorte(cx, cy) {
-  return `<g>
-    <circle cx="${cx}" cy="${cy}" r="26" fill="#FFFFFF" fill-opacity="0.88" stroke="${CORES.borda}"/>
-    <text x="${cx}" y="${cy - 10}" text-anchor="middle" font-family="${SERIF}" font-size="12" font-weight="bold" fill="${CORES.texto}">N</text>
-    <path d="M ${cx} ${cy - 6} L ${cx + 8} ${cy + 18} L ${cx} ${cy + 11} Z" fill="${CORES.texto}"/>
-    <path d="M ${cx} ${cy - 6} L ${cx - 8} ${cy + 18} L ${cx} ${cy + 11} Z" fill="#FFFFFF" stroke="${CORES.texto}" stroke-width="0.9"/>
-  </g>`;
-}
-
-/** Barra de escala gráfica em km (4 segmentos alternados). */
-function svgBarraEscala(x, y, kmPorPx) {
-  const kmTotal = arredondarBonito(150 * kmPorPx);       // comprimento alvo ≈ 150 px
-  const larguraPx = kmTotal / kmPorPx;
-  const seg = larguraPx / 4;
-  const altura = 7;
-  let s = `<g>
-    <rect x="${x - 10}" y="${y - 20}" width="${larguraPx + 44}" height="34" rx="4" fill="#FFFFFF" fill-opacity="0.88" stroke="${CORES.borda}"/>`;
-  for (let i = 0; i < 4; i++) {
-    s += `<rect x="${(x + i * seg).toFixed(2)}" y="${y}" width="${seg.toFixed(2)}" height="${altura}" fill="${i % 2 === 0 ? CORES.texto : '#FFFFFF'}" stroke="${CORES.texto}" stroke-width="0.8"/>`;
-  }
-  const rotulo = (valor, px) =>
-    `<text x="${px.toFixed(2)}" y="${y - 5}" text-anchor="middle" font-family="${SERIF}" font-size="9.5" fill="${CORES.texto2}">${valor}</text>`;
-  const fmtKm = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
-  s += rotulo(0, x) + rotulo(fmtKm(kmTotal / 2), x + larguraPx / 2) + rotulo(fmtKm(kmTotal), x + larguraPx);
-  s += `<text x="${(x + larguraPx + 8).toFixed(2)}" y="${y + altura}" font-family="${SERIF}" font-size="10" fill="${CORES.texto2}">km</text>`;
-  s += `</g>`;
-  return s;
-}
-
-/** Mini-mapa 1: Brasil com o estado destacado. */
-function svgInsetBrasil(o) {
-  const { x, y, w, h, cor, dados, siglaUF } = o;
-  const bbox = calcularBBox(dados.malhaBrasil);
-  const pr = criarProjecao(bbox, x, y, w, h, 0.08);
-  const feicaoUF = (dados.malhaBrasilUFs.features || []).find(
-    (f) => String(f.properties && f.properties.codarea) === String(o.idUF)
-  );
-  let s = `<clipPath id="clipBrasil"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath>`;
-  s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#FDFDFC"/>`;
-  s += `<g clip-path="url(#clipBrasil)">`;
-  s += `<path d="${caminhoSVG(dados.malhaBrasilUFs, pr.proj)}" fill="${CORES.contextoFill}" stroke="${CORES.contextoStroke}" stroke-width="0.5"/>`;
-  if (feicaoUF) s += `<path d="${caminhoSVG(feicaoUF, pr.proj)}" fill="${cor}" fill-opacity="0.92" stroke="#2C2C2B" stroke-width="0.8"/>`;
-  s += `<path d="${caminhoSVG(dados.malhaBrasil, pr.proj)}" fill="none" stroke="${CORES.limiteNacional}" stroke-width="1.1"/>`;
-  s += `</g><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${CORES.moldura}" stroke-width="1"/>`;
-  s += `<text x="${x + w / 2}" y="${y + h + 14}" text-anchor="middle" font-family="${SERIF}" font-size="10" font-style="italic" fill="${CORES.texto2}">Localização de ${esc(siglaUF)} no Brasil</text>`;
-  return s;
-}
-
-/** Mini-mapa 2: estado com o município destacado + extensão do mapa principal. */
-function svgInsetEstado(o) {
-  const { x, y, w, h, cor, dados, nomeUF, extensao } = o;
-  const bbox = calcularBBox(dados.malhaEstado);
-  // Usa o mesmo paralelo padrão do mini-mapa do Brasil, para que país e estado
-  // compartilhem exatamente a mesma projeção (mesma anisotropia lon/lat)
-  const bboxBrasil = calcularBBox(dados.malhaBrasil);
-  const pr = criarProjecao(bbox, x, y, w, h, 0.08, (bboxBrasil[1] + bboxBrasil[3]) / 2);
-  let s = `<clipPath id="clipEstado"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath>`;
-  s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#FDFDFC"/>`;
-  s += `<g clip-path="url(#clipEstado)">`;
-  s += `<path d="${caminhoSVG(dados.malhaMunicipios, pr.proj)}" fill="${CORES.contextoFill}" stroke="${CORES.contextoStroke}" stroke-width="0.25"/>`;
-  s += `<path d="${caminhoSVG(dados.malhaEstado, pr.proj)}" fill="none" stroke="${CORES.limiteEstadual}" stroke-width="1.1"/>`;
-
-  // Município destacado (se muito pequeno, adiciona um marcador circular)
-  const bboxMun = calcularBBox(dados.feicaoMunicipio);
-  const p1 = pr.proj([bboxMun[0], bboxMun[3]]);
-  const p2 = pr.proj([bboxMun[2], bboxMun[1]]);
-  s += `<path d="${caminhoSVG(dados.feicaoMunicipio, pr.proj)}" fill="${cor}" stroke="#2C2C2B" stroke-width="0.6"/>`;
-  if (Math.max(p2[0] - p1[0], p2[1] - p1[1]) < 7) {
-    const [mcx, mcy] = pr.proj([(bboxMun[0] + bboxMun[2]) / 2, (bboxMun[1] + bboxMun[3]) / 2]);
-    s += `<circle cx="${mcx.toFixed(1)}" cy="${mcy.toFixed(1)}" r="6" fill="none" stroke="${cor}" stroke-width="1.6"/>`;
-  }
-  // Retângulo com a extensão do mapa principal
-  if (extensao) {
-    const e1 = pr.proj([extensao.lonMin, extensao.latMax]);
-    const e2 = pr.proj([extensao.lonMax, extensao.latMin]);
-    s += `<rect x="${e1[0].toFixed(1)}" y="${e1[1].toFixed(1)}" width="${(e2[0] - e1[0]).toFixed(1)}" height="${(e2[1] - e1[1]).toFixed(1)}" fill="none" stroke="#2C2C2B" stroke-width="0.9" stroke-dasharray="3 2"/>`;
-  }
-  s += `</g><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${CORES.moldura}" stroke-width="1"/>`;
-  s += `<text x="${x + w / 2}" y="${y + h + 14}" text-anchor="middle" font-family="${SERIF}" font-size="10" font-style="italic" fill="${CORES.texto2}">Localização do município em ${esc(nomeUF)}</text>`;
-  return s;
-}
-
-/** Legenda da prancha. */
-function svgLegenda(o) {
-  const { x, y, w, h, cor, nomeMunicipio, mostrarVizinhos } = o;
-  let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${CORES.caixaFundo}" stroke="${CORES.moldura}" stroke-width="1"/>`;
-  s += `<text x="${x + 14}" y="${y + 20}" font-family="${SERIF}" font-size="11.5" font-weight="bold" letter-spacing="1.5" fill="${CORES.texto}">LEGENDA</text>`;
-  const itens = [
-    { tipo: 'area', fill: cor, stroke: '#2C2C2B', rotulo: `Município de ${nomeMunicipio}` },
-    ...(mostrarVizinhos ? [{ tipo: 'area', fill: CORES.vizinhoFill, stroke: CORES.vizinhoStroke, rotulo: 'Municípios limítrofes' }] : []),
-    { tipo: 'linha', stroke: CORES.limiteEstadual, largura: 1.6, rotulo: 'Limite estadual' },
-    { tipo: 'linha', stroke: CORES.limiteNacional, largura: 2.2, rotulo: 'Limite nacional' },
-  ];
-  let yy = y + 38;
-  for (const item of itens) {
-    if (item.tipo === 'area') {
-      s += `<rect x="${x + 14}" y="${yy - 9}" width="24" height="13" fill="${item.fill}" stroke="${item.stroke}" stroke-width="0.9"/>`;
-    } else {
-      s += `<line x1="${x + 14}" y1="${yy - 2.5}" x2="${x + 38}" y2="${yy - 2.5}" stroke="${item.stroke}" stroke-width="${item.largura}"/>`;
-    }
-    s += `<text x="${x + 46}" y="${yy + 2}" font-family="${SERIF}" font-size="10.5" fill="${CORES.texto2}">${esc(item.rotulo)}</text>`;
-    yy += 17;
-  }
-  return s;
-}
-
-/** Caixa de metadados (SRC, fonte, autoria, data, escala numérica). */
-function svgMetadados(o) {
-  const { x, y, w, h, autor, kmPorPx } = o;
-  // Escala numérica aproximada: cm no papel (96 dpi) -> cm no terreno
-  const denominador = arredondarBonito(kmPorPx * 100000 / (2.54 / 96));
-  const dataHoje = new Date().toLocaleDateString('pt-BR');
-  const linhas = [
-    'Sistema de Referência: SIRGAS 2000 (EPSG:4674)',
-    `Fonte: IBGE — Malhas Territoriais (API v3), ${new Date().getFullYear()}`,
-    `Elaboração: ${autor || '—'}`,
-    `Data: ${dataHoje}  ·  Escala aprox.: 1:${formatarMilhar(denominador)}`,
-  ];
-  let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${CORES.caixaFundo}" stroke="${CORES.moldura}" stroke-width="1"/>`;
-  s += `<text x="${x + 14}" y="${y + 20}" font-family="${SERIF}" font-size="11.5" font-weight="bold" letter-spacing="1.5" fill="${CORES.texto}">INFORMAÇÕES CARTOGRÁFICAS</text>`;
-  linhas.forEach((linha, i) => {
-    s += `<text x="${x + 14}" y="${y + 38 + i * 15}" font-family="${SERIF}" font-size="9.8" fill="${CORES.texto2}">${esc(linha)}</text>`;
-  });
-  return s;
-}
-
-/* ------------------------------ 7. MONTAGEM DA PRANCHA --------------- */
-function renderizarPrancha() {
-  const d = app.dados;
-  if (!d) return;
-
-  const cor = document.getElementById('inpCor').value;
-  const autor = document.getElementById('inpAutor').value.trim();
-  const mostrarGraticula = document.getElementById('chkGraticula').checked;
-  const mostrarVizinhos = document.getElementById('chkVizinhos').checked;
-  const mostrarInsets = document.getElementById('chkInsets').checked;
-
-  const { W, H } = PRANCHA;
-  let s = '';
-
-  // Fundo e moldura dupla (neatline)
-  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="#FFFFFF"/>`;
-  s += `<rect x="14" y="14" width="${W - 28}" height="${H - 28}" fill="none" stroke="${CORES.moldura}" stroke-width="2"/>`;
-  s += `<rect x="19" y="19" width="${W - 38}" height="${H - 38}" fill="none" stroke="${CORES.moldura}" stroke-width="0.6"/>`;
-
-  // Título automático
-  const titulo = `Mapa de Localização do Município de ${d.nomeMunicipio} – ${d.siglaUF}`;
-  s += `<text x="${W / 2}" y="54" text-anchor="middle" font-family="${SERIF}" font-size="23" font-weight="bold" fill="${CORES.texto}">${esc(titulo)}</text>`;
-  s += `<text x="${W / 2}" y="74" text-anchor="middle" font-family="${SERIF}" font-size="10.5" font-style="italic" fill="${CORES.texto3}">${esc(d.nomeUF)} · Brasil</text>`;
-  // Linha divisória alinhada às bordas dos quadros (mapa principal: x=80; coluna direita termina em x=1085)
-  s += `<line x1="80" y1="84" x2="1085" y2="84" stroke="${CORES.vizinhoStroke}" stroke-width="0.8"/>`;
-
-  // Mapa principal (coluna esquerda)
-  const principal = svgMapaPrincipal({
-    x: 80, y: 100, w: 622, h: 616,
-    cor, mostrarGraticula, mostrarVizinhos, dados: d, nomeMunicipio: d.nomeMunicipio,
-  });
-  s += principal.svg;
-
-  // Coluna direita: mini-mapas + legenda + metadados
-  const colX = 722, colW = 363;
-  if (mostrarInsets) {
-    s += svgInsetBrasil({ x: colX, y: 100, w: colW, h: 178, cor, dados: d, siglaUF: d.siglaUF, idUF: d.idUF });
-    s += svgInsetEstado({ x: colX, y: 296, w: colW, h: 178, cor, dados: d, nomeUF: d.nomeUF, extensao: principal.extensao });
-    s += svgLegenda({ x: colX, y: 504, w: colW, h: 104, cor, nomeMunicipio: d.nomeMunicipio, mostrarVizinhos });
-    s += svgMetadados({ x: colX, y: 620, w: colW, h: 96, autor, kmPorPx: principal.kmPorPx });
-  } else {
-    // Sem mini-mapas: legenda e metadados centralizados na coluna
-    s += svgLegenda({ x: colX, y: 286, w: colW, h: 104, cor, nomeMunicipio: d.nomeMunicipio, mostrarVizinhos });
-    s += svgMetadados({ x: colX, y: 402, w: colW, h: 96, autor, kmPorPx: principal.kmPorPx });
-  }
-
-  document.getElementById('prancha').innerHTML = s;
-}
-
-/* ------------------------------ 8. FLUXO PRINCIPAL ------------------- */
-const elOverlay = document.getElementById('overlay');
-const elStatus = document.getElementById('status');
-
-function mostrarCarregando(mensagem) {
-  elOverlay.className = 'overlay';
-  elOverlay.innerHTML = `<div class="spinner" role="progressbar" aria-label="Carregando"></div>
-    <h2>Gerando a prancha…</h2><p>${esc(mensagem)}</p>`;
-  elOverlay.hidden = false;
-}
-
-function mostrarErro(mensagem) {
-  elOverlay.className = 'overlay erro';
-  elOverlay.innerHTML = `<div class="icone" aria-hidden="true">⚠️</div>
-    <h2>Não foi possível carregar os dados</h2>
-    <div class="caixa-erro">${esc(mensagem)}</div>
-    <p>Verifique sua conexão com a internet e tente novamente. As malhas são baixadas diretamente das APIs públicas do IBGE.</p>
-    <button class="btn primario" style="padding:0 22px" onclick="gerarMapa()">Tentar novamente</button>`;
-  elOverlay.hidden = false;
-}
-
-function ocultarOverlay() { elOverlay.hidden = true; }
-
-function definirStatus(texto, classe) {
-  elStatus.textContent = texto || '';
-  elStatus.className = 'status' + (classe ? ' ' + classe : '');
-}
-
-/** Baixa as malhas necessárias (com cache) e monta a prancha. */
-async function gerarMapa() {
-  const selEstado = document.getElementById('selEstado');
-  const selMunicipio = document.getElementById('selMunicipio');
-  const idUF = selEstado.value;
-  const idMunicipio = selMunicipio.value;
-  if (!idUF || !idMunicipio) return;
-
-  const uf = app.ufs.find((u) => String(u.id) === String(idUF));
-  const municipio = app.municipios.find((m) => String(m.id) === String(idMunicipio));
-  if (!uf || !municipio) return;
-
-  const inicio = performance.now();
-  document.getElementById('btnGerar').disabled = true;
-  mostrarCarregando(`Baixando malhas do IBGE para ${municipio.nome} – ${uf.sigla}. Isso pode levar alguns segundos na primeira vez.`);
-  definirStatus('Baixando malhas do IBGE…');
-
-  try {
-    // Requisições em paralelo (o cache evita repetir downloads)
-    const [malhaBrasil, malhaBrasilUFs, malhaEstado, malhaMunicipios] = await Promise.all([
-      buscarJson(API.malhaBrasil),
-      buscarJson(API.malhaBrasilUFs),
-      buscarJson(API.malhaEstado(idUF)),
-      buscarJson(API.malhaMunicipios(idUF)),
-    ]);
-
-    const feicaoMunicipio = localizarFeicaoMunicipio(malhaMunicipios, idMunicipio);
-    if (!feicaoMunicipio) {
-      throw new Error(`A malha do município "${municipio.nome}" (código ${idMunicipio}) não foi encontrada na resposta do IBGE.`);
-    }
-
-    app.dados = {
-      malhaBrasil, malhaBrasilUFs, malhaEstado, malhaMunicipios, feicaoMunicipio,
-      idUF, siglaUF: uf.sigla, nomeUF: uf.nome, nomeMunicipio: municipio.nome,
-    };
-    app.gerado = true;
-
-    renderizarPrancha();
-    ocultarOverlay();
-    document.getElementById('btnExportar').disabled = false;
-    const segundos = ((performance.now() - inicio) / 1000).toFixed(1);
-    definirStatus(`Prancha gerada em ${segundos} s.`, 'ok');
-  } catch (erro) {
-    console.warn('Falha ao gerar o mapa:', erro);
-    mostrarErro(erro && erro.message ? erro.message : 'Erro de rede desconhecido.');
-    definirStatus('Falha ao baixar dados do IBGE.', 'erro');
-  } finally {
-    document.getElementById('btnGerar').disabled = false;
-  }
-}
-
-/* ------------------------------ 9. EXPORTAÇÃO PNG -------------------- */
-/**
- * Exporta a prancha em PNG de alta resolução (3508 × 2480 px ≈ A4 a 300 DPI).
- * O SVG é serializado, carregado como imagem e desenhado em um <canvas>.
- */
-async function exportarPNG() {
-  if (!app.gerado) return;
-  const btn = document.getElementById('btnExportar');
-  btn.disabled = true;
-  definirStatus('Preparando PNG em alta resolução…');
-  try {
-    const original = document.getElementById('prancha');
-    const clone = original.cloneNode(true);
-    clone.setAttribute('width', PRANCHA.W);
-    clone.setAttribute('height', PRANCHA.H);
-    const xml = new XMLSerializer().serializeToString(clone);
-    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-
-    const imagem = new Image();
-    await new Promise((resolver, rejeitar) => {
-      imagem.onload = resolver;
-      imagem.onerror = () => rejeitar(new Error('Falha ao rasterizar o SVG da prancha.'));
-      imagem.src = url;
-    });
-
-    const canvas = document.createElement('canvas');
-    canvas.width = EXPORT.W;
-    canvas.height = EXPORT.H;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, EXPORT.W, EXPORT.H);
-    ctx.drawImage(imagem, 0, 0, EXPORT.W, EXPORT.H);
-    URL.revokeObjectURL(url);
-
-    const nomeArquivo = `mapa_localizacao_${app.dados.nomeMunicipio}_${app.dados.siglaUF}`
-      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .replace(/\s+/g, '_');
-
-    await new Promise((resolver, rejeitar) => {
-      canvas.toBlob((blobPng) => {
-        if (!blobPng) { rejeitar(new Error('Falha ao gerar o PNG.')); return; }
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blobPng);
-        link.download = nomeArquivo + '.png';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(link.href), 4000);
-        resolver();
-      }, 'image/png');
-    });
-    definirStatus('PNG exportado em 3508 × 2480 px (≈ 300 DPI, A4 paisagem).', 'ok');
-  } catch (erro) {
-    console.warn('Falha na exportação:', erro);
-    definirStatus('Falha ao exportar o PNG. Tente gerar o mapa novamente.', 'erro');
-  } finally {
-    btn.disabled = false;
-  }
-}
-
-/* ------------------------------ 10. EVENTOS E INICIALIZAÇÃO ---------- */
-/** Carrega a lista de estados (27 UFs) e popula o seletor. */
-async function carregarEstados() {
-  const sel = document.getElementById('selEstado');
-  try {
-    app.ufs = await buscarJson(API.estados);
-    sel.innerHTML = '<option value="">Selecione o estado…</option>' +
-      app.ufs.map((u) => `<option value="${u.id}">${esc(u.nome)} (${esc(u.sigla)})</option>`).join('');
-    definirStatus('');
-  } catch (erro) {
-    console.warn('Falha ao carregar estados:', erro);
-    sel.innerHTML = '<option value="">Erro ao carregar estados</option>';
-    definirStatus('Não foi possível carregar a lista de estados do IBGE. Verifique a conexão e recarregue a página.', 'erro');
-  }
-}
-
-/** Carrega os municípios da UF selecionada e popula o seletor. */
-async function carregarMunicipios(idUF) {
-  const sel = document.getElementById('selMunicipio');
-  sel.disabled = true;
-  sel.innerHTML = '<option value="">Carregando municípios…</option>';
-  document.getElementById('btnGerar').disabled = true;
-  try {
-    app.municipios = await buscarJson(API.municipios(idUF));
-    sel.innerHTML = '<option value="">Selecione o município…</option>' +
-      app.municipios.map((m) => `<option value="${m.id}">${esc(m.nome)}</option>`).join('');
-    sel.disabled = false;
-    definirStatus(`${app.municipios.length} municípios carregados.`);
-  } catch (erro) {
-    console.warn('Falha ao carregar municípios:', erro);
-    sel.innerHTML = '<option value="">Erro ao carregar municípios</option>';
-    definirStatus('Não foi possível carregar os municípios. Selecione o estado novamente.', 'erro');
-  }
-}
-
-// --- Ligação de eventos da interface ---
-document.getElementById('selEstado').addEventListener('change', (evento) => {
-  const idUF = evento.target.value;
-  document.getElementById('btnGerar').disabled = true;
-  if (idUF) {
-    carregarMunicipios(idUF);
-  } else {
-    const sel = document.getElementById('selMunicipio');
-    sel.disabled = true;
-    sel.innerHTML = '<option value="">Selecione um estado primeiro</option>';
-  }
-});
-
-document.getElementById('selMunicipio').addEventListener('change', (evento) => {
-  document.getElementById('btnGerar').disabled = !evento.target.value;
-});
-
-document.getElementById('btnGerar').addEventListener('click', gerarMapa);
-document.getElementById('btnExportar').addEventListener('click', exportarPNG);
-
-// Re-renderiza a prancha ao vivo quando opções visuais mudam
-['inpCor', 'chkGraticula', 'chkVizinhos', 'chkInsets'].forEach((id) => {
-  document.getElementById(id).addEventListener('change', () => { if (app.gerado) renderizarPrancha(); });
-});
-let temporizadorAutor = null;
-document.getElementById('inpAutor').addEventListener('input', () => {
-  clearTimeout(temporizadorAutor);
-  temporizadorAutor = setTimeout(() => { if (app.gerado) renderizarPrancha(); }, 250);
-});
-
-// Inicialização
-carregarEstados();
-</script>
+  </div>
+
+  <!-- ==================== MODAL: ATALHOS DE TECLADO ==================== -->
+  <div class="modal-backdrop" id="shortcutsModal" hidden>
+    <div class="modal-dialog" style="max-width:520px" role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle">
+      <div class="modal-header">
+        <h3 id="shortcutsModalTitle">Atalhos de Teclado &amp; Interação GIS</h3>
+        <button type="button" class="icon-btn" id="btnCloseShortcutsModal" aria-label="Fechar janela">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="shortcuts-grid">
+          <div class="shortcut-row"><kbd>Ctrl+K</kbd><span>Buscar entre 5.571 municípios (↑/↓ + Enter)</span></div>
+          <div class="shortcut-row"><kbd>Ctrl+S</kbd><span>Salvar projeto (.carto.json)</span></div>
+          <div class="shortcut-row"><kbd>Ctrl+Z / Y</kbd><span>Desfazer / Refazer alteração</span></div>
+          <div class="shortcut-row"><kbd>S</kbd><span>Ferramenta ± Vizinho (clique p/ compor área)</span></div>
+          <div class="shortcut-row"><kbd>Shift+Clique</kbd><span>Adicionar/remover município no modo Mover</span></div>
+          <div class="shortcut-row"><kbd>P</kbd><span>Ferramenta + Ponto amostral por clique</span></div>
+          <div class="shortcut-row"><kbd>M</kbd><span>Régua &amp; Área Geodésica (Backspace/Dir. desfaz)</span></div>
+          <div class="shortcut-row"><kbd>A</kbd><span>Ferramenta Anotar (popover inline)</span></div>
+          <div class="shortcut-row"><kbd>F</kbd><span>Alternar Modo Foco (recolher painel lateral)</span></div>
+          <div class="shortcut-row"><kbd>0</kbd><span>Ajustar prancha à tela</span></div>
+          <div class="shortcut-row"><kbd>Esc</kbd><span>Fechar janelas / voltar ao modo Mover</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast de Feedback -->
+  <div class="toast" id="toast" hidden></div>
+
+  <!-- Scripts Modulares Zero-Build (Compatível com GitHub Pages, localhost e file://) -->
+  <script src="data/south-america.js"></script>
+  <script src="data/brazil-capitals.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/projections.js"></script>
+  <script src="js/geo.js"></script>
+  <script src="js/geo-worker.js"></script>
+  <script src="js/themes.js"></script>
+  <script src="js/plugin-system.js"></script>
+  <script src="js/choropleth.js"></script>
+  <script src="js/layer-importer.js"></script>
+  <script src="js/ibge-service.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/svg-elements.js"></script>
+  <script src="js/composer.js"></script>
+  <script src="js/exporter.js"></script>
+  <!-- Plugins Oficiais da Comunidade -->
+  <script src="plugins/brazil-capitals-overlay.js"></script>
+  <script src="plugins/cartographic-auditor.js"></script>
+  <script src="plugins/coord-table-plugin.js"></script>
+  <script src="plugins/georef-exporter.js"></script>
+  <!-- Controladores de Palco & Aplicação -->
+  <script src="js/stage-controller.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>
